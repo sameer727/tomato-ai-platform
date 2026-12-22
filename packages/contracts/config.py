@@ -1,0 +1,166 @@
+from __future__ import annotations
+
+import json
+import os
+from functools import lru_cache
+from pathlib import Path
+from typing import Any, Literal
+
+from dotenv import load_dotenv
+from pydantic import BaseModel, Field
+
+load_dotenv(override=False)
+
+ROOT_DIR = Path(__file__).resolve().parents[2]
+
+
+class ModelPricing(BaseModel):
+    input: float = 0.0
+    cached_input: float = 0.0
+    cache_creation_input: float = 0.0
+    cache_read_input: float = 0.0
+    output: float = 0.0
+
+
+class ModelCatalogEntry(BaseModel):
+    alias: str
+    provider: Literal["openai", "anthropic"]
+    upstream_id: str
+    mode: Literal["live", "simulator"]
+    context_limit: int = 128000
+    output_cap: int = 4096
+    supports_streaming: bool = True
+    supports_tools: bool = True
+    supports_json_schema: bool = False
+    quality_rank: int = 50
+    latency_seed_ms: int = 500
+    priority: int = 100
+    currency: str = "USD"
+    pricing_per_million: ModelPricing
+    source_url: str = ""
+    effective_date: str = ""
+
+
+class ModelCatalog(BaseModel):
+    catalog_version: str
+    usd_inr_default: float = 84.0
+    models: list[ModelCatalogEntry] = Field(default_factory=list)
+
+
+class Settings(BaseModel):
+    app_env: str = Field(default_factory=lambda: os.getenv("APP_ENV", "local"))
+    provider_mode: Literal["simulator", "live"] = Field(
+        default_factory=lambda: os.getenv("PROVIDER_MODE", "simulator")  # type: ignore[arg-type]
+    )
+    tomato_eval_hooks: bool = Field(
+        default_factory=lambda: os.getenv("TOMATO_EVAL_HOOKS", "false").lower() in ("1", "true", "yes")
+    )
+    public_base_url: str = Field(default_factory=lambda: os.getenv("PUBLIC_BASE_URL", "http://localhost:8080"))
+    internal_gateway_url: str = Field(
+        default_factory=lambda: os.getenv("INTERNAL_GATEWAY_URL", "http://localhost:8080/v1")
+    )
+    storage_backend: Literal["sqlite", "postgres"] = Field(
+        default_factory=lambda: os.getenv("STORAGE_BACKEND", "sqlite")  # type: ignore[arg-type]
+    )
+    sqlite_path: str = Field(default_factory=lambda: os.getenv("SQLITE_PATH", str(ROOT_DIR / "data" / "tomato.db")))
+    database_url: str = Field(default_factory=lambda: os.getenv("DATABASE_URL", ""))
+    redis_backend: Literal["memory", "redis"] = Field(
+        default_factory=lambda: os.getenv("REDIS_BACKEND", "memory")  # type: ignore[arg-type]
+    )
+    redis_url: str = Field(default_factory=lambda: os.getenv("REDIS_URL", "redis://redis:6379/0"))
+
+    openai_api_key: str = Field(default_factory=lambda: os.getenv("OPENAI_API_KEY", ""))
+    openai_model: str = Field(default_factory=lambda: os.getenv("OPENAI_MODEL", "gpt-4o-mini"))
+    anthropic_api_key: str = Field(default_factory=lambda: os.getenv("ANTHROPIC_API_KEY", ""))
+    anthropic_model: str = Field(default_factory=lambda: os.getenv("ANTHROPIC_MODEL", "claude-3-5-haiku-20241022"))
+    anthropic_version: str = Field(default_factory=lambda: os.getenv("ANTHROPIC_VERSION", "2023-06-01"))
+    simulator_base_url: str = Field(default_factory=lambda: os.getenv("SIMULATOR_BASE_URL", "http://localhost:8005"))
+
+    model_catalog_path: str = Field(
+        default_factory=lambda: os.getenv("MODEL_CATALOG_PATH", str(ROOT_DIR / "config" / "models.json"))
+    )
+    usd_inr: float = Field(default_factory=lambda: float(os.getenv("USD_INR", "84.0")))
+
+    key_hash_pepper: str = Field(
+        default_factory=lambda: os.getenv("KEY_HASH_PEPPER", "local-dev-pepper-change-in-production")
+    )
+    admin_session_secret: str = Field(
+        default_factory=lambda: os.getenv("ADMIN_SESSION_SECRET", "local-admin-secret-change-in-production")
+    )
+    admin_bootstrap_password: str = Field(
+        default_factory=lambda: os.getenv("ADMIN_BOOTSTRAP_PASSWORD", "tomato-admin-local")
+    )
+    agent_gateway_key: str = Field(default_factory=lambda: os.getenv("AGENT_GATEWAY_KEY", ""))
+    eval_gateway_key: str = Field(default_factory=lambda: os.getenv("EVAL_GATEWAY_KEY", ""))
+
+    default_rpm: int = Field(default_factory=lambda: int(os.getenv("DEFAULT_RPM", "60")))
+    default_token_budget: int = Field(default_factory=lambda: int(os.getenv("DEFAULT_TOKEN_BUDGET", "250000")))
+    default_budget_inr: float = Field(default_factory=lambda: float(os.getenv("DEFAULT_BUDGET_INR", "100")))
+    eval_global_budget_inr: float = Field(default_factory=lambda: float(os.getenv("EVAL_GLOBAL_BUDGET_INR", "1000")))
+    eval_team_ttl_hours: int = Field(default_factory=lambda: int(os.getenv("EVAL_TEAM_TTL_HOURS", "24")))
+
+    embedding_backend: str = Field(default_factory=lambda: os.getenv("EMBEDDING_BACKEND", "local-tfidf"))
+    embedding_model: str = Field(
+        default_factory=lambda: os.getenv("EMBEDDING_MODEL", "sentence-transformers/all-MiniLM-L6-v2")
+    )
+    cache_similarity_threshold: float = Field(
+        default_factory=lambda: float(os.getenv("CACHE_SIMILARITY_THRESHOLD", "0.93"))
+    )
+    cache_ttl_seconds: int = Field(default_factory=lambda: int(os.getenv("CACHE_TTL_SECONDS", "900")))
+
+    request_deadline_ms: int = Field(default_factory=lambda: int(os.getenv("REQUEST_DEADLINE_MS", "45000")))
+    first_event_timeout_ms: int = Field(default_factory=lambda: int(os.getenv("FIRST_EVENT_TIMEOUT_MS", "8000")))
+    stream_idle_timeout_ms: int = Field(default_factory=lambda: int(os.getenv("STREAM_IDLE_TIMEOUT_MS", "12000")))
+    breaker_failure_threshold: int = Field(default_factory=lambda: int(os.getenv("BREAKER_FAILURE_THRESHOLD", "5")))
+    breaker_window_seconds: int = Field(default_factory=lambda: int(os.getenv("BREAKER_WINDOW_SECONDS", "30")))
+    breaker_open_seconds: int = Field(default_factory=lambda: int(os.getenv("BREAKER_OPEN_SECONDS", "30")))
+
+    trace_buffer_size: int = Field(default_factory=lambda: int(os.getenv("TRACE_BUFFER_SIZE", "10000")))
+    trace_batch_size: int = Field(default_factory=lambda: int(os.getenv("TRACE_BATCH_SIZE", "50")))
+    shadow_enabled: bool = Field(
+        default_factory=lambda: os.getenv("SHADOW_ENABLED", "false").lower() in ("1", "true", "yes")
+    )
+    shadow_sample_rate: float = Field(default_factory=lambda: float(os.getenv("SHADOW_SAMPLE_RATE", "0.1")))
+    shadow_budget_inr: float = Field(default_factory=lambda: float(os.getenv("SHADOW_BUDGET_INR", "25")))
+    max_body_bytes: int = Field(default_factory=lambda: int(os.getenv("MAX_BODY_BYTES", str(2 * 1024 * 1024))))
+
+    def configured_providers(self) -> list[str]:
+        if self.provider_mode == "simulator":
+            return ["openai", "anthropic"]
+        providers: list[str] = []
+        if self.openai_api_key:
+            providers.append("openai")
+        if self.anthropic_api_key:
+            providers.append("anthropic")
+        return providers
+
+    def live_readiness(self) -> dict[str, Any]:
+        missing = []
+        if not self.openai_api_key:
+            missing.append("OPENAI_API_KEY")
+        if not self.anthropic_api_key:
+            missing.append("ANTHROPIC_API_KEY")
+        return {
+            "provider_mode": self.provider_mode,
+            "configured_providers": self.configured_providers(),
+            "live_ready": len(missing) == 0,
+            "missing_credentials": missing,
+        }
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    return Settings()
+
+
+def load_catalog(path: str | None = None) -> ModelCatalog:
+    target = Path(path or get_settings().model_catalog_path)
+    data = json.loads(target.read_text(encoding="utf-8"))
+    return ModelCatalog.model_validate(data)
+
+
+def get_active_models(settings: Settings | None = None) -> list[ModelCatalogEntry]:
+    s = settings or get_settings()
+    catalog = load_catalog(s.model_catalog_path)
+    configured = set(s.configured_providers())
+    return [m for m in catalog.models if m.mode == s.provider_mode and m.provider in configured]

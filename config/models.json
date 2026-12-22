@@ -1,0 +1,97 @@
+{
+  "catalog_version": "2026-12-22.v1",
+  "usd_inr_default": 84.0,
+  "usd_inr_note": "Configurable via USD_INR env var. Update before live billing.",
+  "models": [
+    {
+      "alias": "support-primary",
+      "provider": "openai",
+      "upstream_id": "gpt-4o-mini",
+      "mode": "live",
+      "context_limit": 128000,
+      "output_cap": 4096,
+      "supports_streaming": true,
+      "supports_tools": true,
+      "supports_json_schema": true,
+      "quality_rank": 88,
+      "latency_seed_ms": 650,
+      "priority": 10,
+      "currency": "USD",
+      "pricing_per_million": {
+        "input": 0.15,
+        "cached_input": 0.075,
+        "output": 0.60
+      },
+      "source_url": "https://developers.openai.com/api/docs/pricing",
+      "effective_date": "2026-12-01"
+    },
+    {
+      "alias": "support-backup",
+      "provider": "anthropic",
+      "upstream_id": "claude-3-5-haiku-20241022",
+      "mode": "live",
+      "context_limit": 200000,
+      "output_cap": 4096,
+      "supports_streaming": true,
+      "supports_tools": true,
+      "supports_json_schema": false,
+      "quality_rank": 90,
+      "latency_seed_ms": 720,
+      "priority": 20,
+      "currency": "USD",
+      "pricing_per_million": {
+        "input": 0.80,
+        "cache_creation_input": 1.00,
+        "cache_read_input": 0.08,
+        "output": 4.00
+      },
+      "source_url": "https://platform.claude.com/docs/en/about-claude/pricing",
+      "effective_date": "2026-12-01"
+    },
+    {
+      "alias": "sim-openai",
+      "provider": "openai",
+      "upstream_id": "sim-gpt-4o-mini",
+      "mode": "simulator",
+      "context_limit": 128000,
+      "output_cap": 4096,
+      "supports_streaming": true,
+      "supports_tools": true,
+      "supports_json_schema": true,
+      "quality_rank": 88,
+      "latency_seed_ms": 180,
+      "priority": 10,
+      "currency": "USD",
+      "pricing_per_million": {
+        "input": 2.00,
+        "cached_input": 1.00,
+        "output": 8.00
+      },
+      "source_url": "fixture://simulator-pricing",
+      "effective_date": "2026-12-22"
+    },
+    {
+      "alias": "sim-anthropic",
+      "provider": "anthropic",
+      "upstream_id": "sim-claude-3-5-haiku",
+      "mode": "simulator",
+      "context_limit": 200000,
+      "output_cap": 4096,
+      "supports_streaming": true,
+      "supports_tools": true,
+      "supports_json_schema": true,
+      "quality_rank": 91,
+      "latency_seed_ms": 220,
+      "priority": 20,
+      "currency": "USD",
+      "pricing_per_million": {
+        "input": 2.50,
+        "cache_creation_input": 3.125,
+        "cache_read_input": 0.25,
+        "output": 10.00
+      },
+      "source_url": "fixture://simulator-pricing",
+      "effective_date": "2026-12-22"
+    }
+  ]
+}

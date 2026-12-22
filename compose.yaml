@@ -1,0 +1,73 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: tomato
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-tomato_local_pw}
+      POSTGRES_DB: tomato
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db/migrations/001_postgres_pgvector.sql:/docker-entrypoint-initdb.d/001_init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tomato"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  simulator:
+    build: .
+    command: ["uvicorn", "services.simulator.app:app", "--host", "0.0.0.0", "--port", "8005"]
+    profiles: ["simulator"]
+
+  gateway:
+    build: .
+    command: ["uvicorn", "services.gateway.app:app", "--host", "0.0.0.0", "--port", "8000"]
+    env_file: .env
+    environment:
+      SIMULATOR_BASE_URL: http://simulator:8005
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  control:
+    build: .
+    command: ["uvicorn", "services.control.app:app", "--host", "0.0.0.0", "--port", "8001"]
+    env_file: .env
+    environment:
+      INTERNAL_GATEWAY_URL: http://gateway:8000/v1
+    depends_on:
+      - gateway
+
+  refund_agent:
+    build: .
+    command: ["uvicorn", "services.refund_agent.app:app", "--host", "0.0.0.0", "--port", "8002"]
+    environment:
+      INTERNAL_GATEWAY_URL: http://gateway:8000/v1
+      AGENT_GATEWAY_KEY: ${AGENT_GATEWAY_KEY:-}
+      SQLITE_PATH: /app/data/tomato.db
+    depends_on:
+      - gateway
+
+  edge:
+    image: caddy:2-alpine
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./infra/Caddyfile:/etc/caddy/Caddyfile:ro
+    depends_on:
+      - gateway
+      - control
+      - refund_agent
+
+volumes:
+  pgdata:

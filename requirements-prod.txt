@@ -1,0 +1,6 @@
+# Optional production / Docker Compose extras (Postgres + pgvector + Redis + local sentence-transformers)
+asyncpg>=0.29.0
+psycopg[binary]>=3.2.0
+redis>=5.1.0
+pgvector>=0.3.5
+sentence-transformers>=3.0.0

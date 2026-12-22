@@ -1,0 +1,33 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+
+# Node / Frontend
+node_modules/
+apps/admin/dist/
+apps/admin/.vite/
+
+# Local secrets and runtime state
+.env
+.env.local
+.env.*.local
+*.local.json
+data/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite3
+
+# Logs & OS
+*.log
+.DS_Store
+Thumbs.db
