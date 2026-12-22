@@ -4,11 +4,12 @@ from __future__ import annotations
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from packages.contracts.config import get_settings
+from packages.contracts.models import TomatoError
 from packages.storage.db import get_db
 from db.seed.seed import seed_all
 from services.control.app import create_control_app
@@ -34,6 +35,20 @@ def create_edge_app() -> FastAPI:
         await pipeline.stop()
 
     app = FastAPI(title="Tomato AI Platform (Single Origin)", version="1.0.0", lifespan=lifespan)
+
+    @app.exception_handler(TomatoError)
+    async def tomato_error_handler(_request: Request, exc: TomatoError):
+        return exc.to_response()
+
+    @app.exception_handler(Exception)
+    async def generic_error_handler(_request: Request, _exc: Exception):
+        return TomatoError(
+            500,
+            "internal_error",
+            "An internal server error occurred.",
+            error_type="server_error",
+        ).to_response()
+
     app.add_middleware(
         CORSMiddleware,
         allow_origins=["*"],
