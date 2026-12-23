@@ -40,7 +40,7 @@
 9. **Animated 3D Mascot Integration (Tomato Motion Kit)**:
    - Every visible mascot is now a transparent animated WebP loop from `apps/admin/public/tomato-motion/` rendered by `AnimatedTomato`/`TomatoScenes`; the old PNG hero was removed and original SVGs remain only as the last-resort fallback after both animated and still WebPs fail.
    - Scene states are derived from real request/turn facts: Playground `empty/waiting/streaming/complete/error`, Refund `ready/checking/confirming/needs_confirmation/new_refund/already_refunded/review/error`. Refund success only fires from a verified confirmed new receipt, and stale server pending tokens are ignored unless the current turn's eligibility tool result supports confirmation.
-   - Motion respects `prefers-reduced-motion`, an accessible global pause toggle (login + shell), viewport intersection and hidden-tab visibility; legacy float/hover transforms on artwork parents were removed so the WebP itself supplies all movement.
+   - Motion autoplays continuously with no manual toggle, and respects `prefers-reduced-motion`, viewport intersection and hidden-tab visibility; legacy float/hover transforms on artwork parents were removed so the WebP itself supplies all movement.
 
 10. **Load Test Interpretation**:
     - The load driver never estimates overhead by subtracting a percentile from another. It records server `overhead_ms`/`full_overhead_ms` per request and reports client TTFT/total separately.

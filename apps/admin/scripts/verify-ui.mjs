@@ -95,7 +95,7 @@ async function login(target, password = PASSWORD) {
 await page.emulateMedia({ reducedMotion: "no-preference" });
 await page.goto(`${BASE}/`, { waitUntil: "networkidle" });
 await page.waitForSelector("#admin-password");
-report.loginMotion = { toggleCount: await page.locator(".motion-toggle").count() };
+report.loginMotion = { manualToggleCount: await page.locator(".motion-toggle").count() };
 report.loginMotion.welcome = await checkTomatoMotion(page, "login", { saveTo: resolve(motionDir, "check-login") });
 await page.locator("#admin-password").focus();
 await page.waitForSelector('[data-tomato="privacy"]', { timeout: 5000 });
@@ -185,15 +185,7 @@ await page.setViewportSize({ width: 1440, height: 960 });
 await page.click('button[aria-label="Home"]').catch(() => {});
 await page.waitForTimeout(500);
 await page.evaluate(() => window.scrollTo(0, 0));
-const policy = { toggleCount: await page.locator(".motion-toggle").count() };
-const toggle = page.locator(".motion-toggle").first();
-await toggle.click();
-await page.waitForFunction(() => /gateway-still\.webp/.test(document.querySelector('[data-tomato="gateway"] img')?.currentSrc || ""), { timeout: 5000 });
-policy.pause = await checkTomatoMotion(page, "gateway", { still: true });
-await toggle.click();
-await page.waitForFunction(() => /gateway\.webp/.test(document.querySelector('[data-tomato="gateway"] img')?.currentSrc || ""), { timeout: 5000 });
-policy.resume = await checkTomatoMotion(page, "gateway");
-
+const policy = { manualToggleCount: await page.locator(".motion-toggle").count() };
 await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight || document.body.scrollHeight));
 await page.waitForFunction(() => /gateway-still\.webp/.test(document.querySelector('[data-tomato="gateway"] img')?.currentSrc || ""), { timeout: 6000 });
 policy.offscreenStillSrc = await page.locator('[data-tomato="gateway"] img').first().getAttribute("src");
@@ -213,7 +205,7 @@ await page.evaluate(() => {
 });
 await page.waitForFunction(() => /gateway\.webp/.test(document.querySelector('[data-tomato="gateway"] img')?.currentSrc || ""), { timeout: 5000 });
 policy.visibleSrc = await page.locator('[data-tomato="gateway"] img').first().getAttribute("src");
-policy.ok = Boolean(policy.pause?.changed === false && policy.resume?.changed === true && policy.offscreenStillSrc?.includes("gateway-still.webp")
+policy.ok = Boolean(policy.manualToggleCount === 0 && policy.offscreenStillSrc?.includes("gateway-still.webp")
   && policy.onscreenSrc?.includes("gateway.webp") && policy.hiddenStillSrc?.includes("gateway-still.webp") && policy.visibleSrc?.includes("gateway.webp"));
 report.motionPolicy = policy;
 
@@ -254,12 +246,12 @@ await reducedPage.goto(`${BASE}/`, { waitUntil: "networkidle" });
 await reducedPage.waitForSelector("#admin-password");
 report.reducedMotion = {
   loginStill: await checkTomatoMotion(reducedPage, "login", { still: true }),
-  toggleCount: await reducedPage.locator(".motion-toggle").count(),
+  manualToggleCount: await reducedPage.locator(".motion-toggle").count(),
 };
 await login(reducedPage);
 await reducedPage.waitForSelector('[data-tomato="gateway"]');
 report.reducedMotion.overviewStill = await checkTomatoMotion(reducedPage, "gateway", { still: true });
-report.reducedMotion.ok = report.reducedMotion.toggleCount === 0 && !report.reducedMotion.loginStill.changed && !report.reducedMotion.overviewStill.changed;
+report.reducedMotion.ok = report.reducedMotion.manualToggleCount === 0 && !report.reducedMotion.loginStill.changed && !report.reducedMotion.overviewStill.changed;
 await reducedContext.close();
 
 // ── block only gateway.webp: still companion must render, bounded requests ──
@@ -326,6 +318,7 @@ report.summary = {
   heroChecksPassed: report.heroChecks.filter((h) => h.ok).length,
   heroChecksFailed: report.heroChecks.filter((h) => !h.ok).length,
   loginMotionOk: Boolean(report.loginMotion.welcome?.changed && report.loginMotion.passwordFocus?.changed && report.loginMotion.blur?.changed),
+  manualToggleCount: report.loginMotion.manualToggleCount + (report.motionPolicy?.manualToggleCount ?? 0),
   motionPolicyOk: Boolean(report.motionPolicy.ok),
   reducedMotionOk: Boolean(report.reducedMotion.ok),
   stillFallbackOk: Boolean(report.stillFallback.ok),

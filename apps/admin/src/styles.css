@@ -334,7 +334,6 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .kpi__mascot { pointer-events: none; }
 .page-head__art { flex: none; width: 84px; }
 .confirm-art { display: flex; justify-content: center; margin-bottom: 8px; }
-.motion-toggle { white-space: nowrap; }
 
 .playground-status {
   display: flex; align-items: center; gap: 10px; min-height: 76px; margin-top: 14px;

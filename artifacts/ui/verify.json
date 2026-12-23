@@ -1,6 +1,6 @@
 {
   "base": "http://127.0.0.1:8080",
-  "generatedAt": "2026-12-23T16:59:53.761Z",
+  "generatedAt": "2026-12-23T17:25:01.150Z",
   "pages": [
     {
       "id": "overview",
@@ -1404,7 +1404,7 @@
     }
   },
   "loginMotion": {
-    "toggleCount": 1,
+    "manualToggleCount": 0,
     "welcome": {
       "action": "login",
       "changed": true,
@@ -1428,21 +1428,7 @@
     }
   },
   "motionPolicy": {
-    "toggleCount": 1,
-    "pause": {
-      "action": "gateway",
-      "changed": false,
-      "width": 520,
-      "height": 448.625,
-      "expected": "/gateway-still.webp"
-    },
-    "resume": {
-      "action": "gateway",
-      "changed": true,
-      "width": 520,
-      "height": 448.625,
-      "expected": "/gateway.webp"
-    },
+    "manualToggleCount": 0,
     "offscreenStillSrc": "/tomato-motion/gateway-still.webp",
     "onscreenSrc": "/tomato-motion/gateway.webp",
     "hiddenStillSrc": "/tomato-motion/gateway-still.webp",
@@ -1478,7 +1464,7 @@
       "height": 465.875,
       "expected": "/login-still.webp"
     },
-    "toggleCount": 0,
+    "manualToggleCount": 0,
     "overviewStill": {
       "action": "gateway",
       "changed": false,
@@ -1513,6 +1499,7 @@
     "heroChecksPassed": 6,
     "heroChecksFailed": 0,
     "loginMotionOk": true,
+    "manualToggleCount": 0,
     "motionPolicyOk": true,
     "reducedMotionOk": true,
     "stillFallbackOk": true,

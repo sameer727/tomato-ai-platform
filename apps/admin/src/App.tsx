@@ -22,7 +22,6 @@ import { CommandPalette, type PaletteItem } from "./components/palette";
 import { Drawer, Status } from "./components/ui";
 import { legacyArt } from "./mascots";
 import { LoginTomato } from "./components/TomatoScenes";
-import { TomatoMotionToggle as MotionToggle } from "./components/AnimatedTomato";
 import Overview from "./pages/Overview";
 import Playground from "./pages/Playground";
 import Analytics from "./pages/Analytics";
@@ -324,9 +323,6 @@ export default function App() {
         </section>
         <section className="login__form">
           <div className="login__panel">
-            <div className="row" style={{ justifyContent: "flex-end" }}>
-              <MotionToggle className="btn btn--sm motion-toggle" />
-            </div>
             <form className="login__card" onSubmit={handleLogin}>
               <div className="row">
                 <div className="rail__brand" aria-hidden style={{ marginBottom: 0 }}>T</div>
@@ -404,7 +400,6 @@ export default function App() {
             <span className="kbd">Ctrl K</span>
           </div>
           <div className="topbar__right">
-            <MotionToggle className="btn btn--sm motion-toggle" />
             <Status tone={meta?.provider_mode === "live" ? "ok" : "warn"}>
               {meta?.provider_mode === "live" ? "Live" : "Simulator"}
             </Status>

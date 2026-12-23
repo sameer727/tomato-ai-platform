@@ -4,7 +4,7 @@
 
 | Time | Action | What to explain |
 | --- | --- | --- |
-| 0:00–0:35 | Sign in at `http://127.0.0.1:8080` (focus password to show the privacy mascot swap). Open **Home**. | One gateway for 40 teams; animated 3D WebP mascots always move, pause toggle/reduced motion honored; simulator or live badge. |
+| 0:00–0:35 | Sign in at `http://127.0.0.1:8080` (focus password to show the privacy mascot swap). Open **Home**. | One gateway for 40 teams; animated Tempo WebP mascots always move automatically, reduced motion honored; simulator or live badge. |
 | 0:35–1:15 | **Teams & API Keys** → create disposable team or view seeded team → issue key (shown once), note masked prefix/hash/revocation. | Keys are hashed with a server-side pepper, scoped to one team, immediately revocable; no admin key in browser bundle. |
 | 1:15–1:55 | **Playground**: send a streamed request (`model: auto`), then set `Fail openai` chaos and send again. Watch Request state mascot: waiting/streaming → complete. | Routing policy, SSE framing, diagnostic headers `X-Tomato-Provider`, `X-Tomato-Cache`, `X-Tomato-Fallback`; chaos is request-local, zero upstream I/O/cost, no breaker pollution. |
 | 1:55–2:25 | Ask FAQ twice with paraphrase (`How long does a refund take?` / `How long will a refund take?`) then change a slot (`7 days` vs `30 days`). | Semantic cache scope/slot-safe paraphrase hit vs dangerous near-match miss; hits consume RPM but zero provider tokens. |

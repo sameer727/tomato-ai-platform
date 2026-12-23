@@ -1,6 +1,6 @@
 {
   "base": "http://127.0.0.1:8080",
-  "generatedAt": "2026-12-23T17:02:23.217Z",
+  "generatedAt": "2026-12-23T17:27:18.404Z",
   "screenshots": [
     "C:\\Users\\Lenovo\\Tomato AI platform\\artifacts\\ui\\motion\\desktop-login.png",
     "C:\\Users\\Lenovo\\Tomato AI platform\\artifacts\\ui\\motion\\desktop-login-privacy.png",
@@ -105,6 +105,6 @@
     "Failed to load resource: the server responded with a status of 500 (Internal Server Error)"
   ],
   "video": "C:\\Users\\Lenovo\\Tomato AI platform\\artifacts\\ui\\motion\\walkthrough.webm",
-  "videoTmp": "C:\\Users\\Lenovo\\Tomato AI platform\\artifacts\\ui\\motion\\_video\\page@9cbaa465443afc757461235913bd4fb2.webm",
+  "videoTmp": "C:\\Users\\Lenovo\\Tomato AI platform\\artifacts\\ui\\motion\\_video\\page@aeb26f72974c6bcf8a6147985452ae61.webm",
   "ok": true
 }

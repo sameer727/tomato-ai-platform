@@ -100,7 +100,6 @@ export interface MascotProps {
   alt?: string;
   floating?: boolean;
   priority?: boolean;
-  paused?: boolean;
   fallback?: ReactNode;
 }
 
@@ -112,7 +111,6 @@ export function Mascot({
   alt: _alt = "",
   floating = false,
   priority = false,
-  paused = false,
   fallback,
 }: MascotProps) {
   void _alt;
@@ -127,7 +125,6 @@ export function Mascot({
       className={className}
       style={style}
       priority={priority}
-      paused={paused}
       fallback={fallback ?? legacyArt(action)}
     />
   );
