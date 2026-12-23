@@ -1,0 +1,114 @@
+{
+  "timestamp_utc": "2026-12-23T18:43:09.017337+00:00",
+  "embedding_backend": "hash-384-fallback (note: live MiniLM 384-d evidence separately in artifacts/evidence/minilm_cache.json)",
+  "similarity_threshold": 0.9,
+  "ttl_seconds": 900,
+  "positive_cases": 3,
+  "negative_cases": 8,
+  "correct_hits": 3,
+  "false_negatives": 0,
+  "correct_misses": 8,
+  "false_positives": 0,
+  "measured_positive_hit_rate": 1.0,
+  "positive_details": [
+    {
+      "seed": "How long does a refund take?",
+      "probe": "How long will a refund take?",
+      "hit": true,
+      "similarity": 1.0,
+      "correct": true
+    },
+    {
+      "seed": "What is the refund policy?",
+      "probe": "What is the refund policy?",
+      "hit": true,
+      "similarity": 1.0,
+      "correct": true
+    },
+    {
+      "seed": "Can I cancel my order?",
+      "probe": "Can I cancel my order?",
+      "hit": true,
+      "similarity": 1.0,
+      "correct": true
+    }
+  ],
+  "negative_details": [
+    {
+      "seed": "Refund order TM-1042",
+      "probe": "Refund order TM-1043",
+      "kind": "order_id",
+      "bypassed": true,
+      "reason": "order_specific",
+      "hit": false,
+      "correct": true
+    },
+    {
+      "seed": "Refund \u20b9100",
+      "probe": "Refund \u20b91000",
+      "kind": "amount_number",
+      "bypassed": false,
+      "slot_diff": true,
+      "hit": false,
+      "correct": true
+    },
+    {
+      "seed": "Cancel my order",
+      "probe": "Do not cancel my order",
+      "kind": "negation",
+      "bypassed": false,
+      "slot_diff": true,
+      "hit": false,
+      "correct": true
+    },
+    {
+      "seed": "Is my refund approved?",
+      "probe": "Is my refund rejected?",
+      "kind": "antonym_state",
+      "bypassed": false,
+      "slot_diff": true,
+      "hit": false,
+      "correct": true
+    },
+    {
+      "seed": "Show Rahul's order",
+      "probe": "Show Priya's order",
+      "kind": "entity_name",
+      "bypassed": false,
+      "slot_diff": true,
+      "hit": false,
+      "correct": true
+    },
+    {
+      "seed": "Is the refund window 7 days?",
+      "probe": "Is the refund window 30 days?",
+      "kind": "number_slot",
+      "bypassed": false,
+      "slot_diff": true,
+      "hit": false,
+      "correct": true
+    },
+    {
+      "seed": "Was the payment paid?",
+      "probe": "Was the payment unpaid?",
+      "kind": "payment_state",
+      "bypassed": false,
+      "slot_diff": true,
+      "hit": false,
+      "correct": true
+    },
+    {
+      "seed": "How long does a refund take?",
+      "probe": "How long does a refund take?",
+      "kind": "cross_tenant",
+      "bypassed": false,
+      "slot_diff": false,
+      "hit": false,
+      "correct": true
+    }
+  ],
+  "limitations": [
+    "Small curated dataset does NOT prove universal zero false positives.",
+    "Proper-noun heuristic targets capitalized mid-sentence tokens and possessives; lowercase names rely on embeddings and policy scope."
+  ]
+}

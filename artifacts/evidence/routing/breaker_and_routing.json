@@ -1,0 +1,60 @@
+{
+  "timestamp_utc": "2026-12-23T18:43:09.017337+00:00",
+  "upstream_mode": "simulator_and_unit",
+  "policy_rankings": {
+    "cheapest": [
+      "sim-openai",
+      "sim-anthropic"
+    ],
+    "fastest": [
+      "sim-openai",
+      "sim-anthropic"
+    ],
+    "best_quality": [
+      "sim-anthropic",
+      "sim-openai"
+    ]
+  },
+  "breaker_config": {
+    "failure_threshold": 5,
+    "window_seconds": 30,
+    "open_seconds": 30,
+    "probe_lease_seconds": 15
+  },
+  "breaker_timeline": [
+    {
+      "t": 100.0,
+      "event": "initial",
+      "acquire": "closed"
+    },
+    {
+      "t": 104.0,
+      "event": "after_5_failures",
+      "acquire": "open"
+    },
+    {
+      "t": 110.0,
+      "event": "during_cooldown",
+      "allowed": false,
+      "state": "open"
+    },
+    {
+      "t": 135.0,
+      "event": "half_open_probe",
+      "allowed": true,
+      "state": "half_open"
+    },
+    {
+      "t": 136.0,
+      "event": "concurrent_during_probe",
+      "allowed": false,
+      "state": "half_open"
+    },
+    {
+      "t": 138.0,
+      "event": "after_probe_success",
+      "allowed": true,
+      "state": "closed"
+    }
+  ]
+}

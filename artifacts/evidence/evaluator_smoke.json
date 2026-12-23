@@ -1,0 +1,90 @@
+{
+  "timestamp_utc": "2026-12-23T18:43:25.318178+00:00",
+  "base_url": "http://127.0.0.1:8080",
+  "providers": [
+    "openai",
+    "anthropic"
+  ],
+  "auto_chat": {
+    "provider": "openai",
+    "cache": "miss"
+  },
+  "chaos_failover": {
+    "openai": "anthropic",
+    "anthropic": "openai"
+  },
+  "checks_passed": 14,
+  "checks_failed": 0,
+  "checks": [
+    {
+      "check": "eval_providers_envelope",
+      "status": "PASS",
+      "latency_ms": 71.75
+    },
+    {
+      "check": "eval_team_empty_body",
+      "status": "PASS",
+      "latency_ms": 31.05
+    },
+    {
+      "check": "missing_auth_401",
+      "status": "PASS",
+      "latency_ms": 26.31
+    },
+    {
+      "check": "invalid_auth_401",
+      "status": "PASS",
+      "latency_ms": 13.47
+    },
+    {
+      "check": "malformed_json_400",
+      "status": "PASS",
+      "latency_ms": 6.72
+    },
+    {
+      "check": "invalid_eval_team_rpm_400",
+      "status": "PASS",
+      "latency_ms": 23.56
+    },
+    {
+      "check": "invalid_eval_team_budget_400",
+      "status": "PASS",
+      "latency_ms": 2.33
+    },
+    {
+      "check": "invalid_eval_team_topics_400",
+      "status": "PASS",
+      "latency_ms": 12.54
+    },
+    {
+      "check": "chat_auto_json",
+      "status": "PASS",
+      "latency_ms": 293.55
+    },
+    {
+      "check": "chaos_stream_fail_openai",
+      "status": "PASS",
+      "latency_ms": 11.32
+    },
+    {
+      "check": "chaos_stream_fail_anthropic",
+      "status": "PASS",
+      "latency_ms": 9.63
+    },
+    {
+      "check": "rpm_exceeded_429",
+      "status": "PASS",
+      "latency_ms": 60.49
+    },
+    {
+      "check": "zero_budget_429",
+      "status": "PASS",
+      "latency_ms": 28.29
+    },
+    {
+      "check": "blocked_topic_400",
+      "status": "PASS",
+      "latency_ms": 33.98
+    }
+  ]
+}

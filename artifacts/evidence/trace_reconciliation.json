@@ -1,0 +1,62 @@
+{
+  "timestamp_utc": "2026-12-23T18:43:09.017337+00:00",
+  "source_benchmark": "artifacts/load/final_5runs/",
+  "total_attempted": 2500,
+  "total_with_request_id": 2496,
+  "total_server_traces": 2496,
+  "total_request_id_without_trace": 0,
+  "server_trace_completeness_rate": 1.0,
+  "root_cause_of_4_missing_in_run1": "Client-side ReadTimeout before response headers (request_id=None) under initial 50-stream Windows TCP backlog; all 4 remaining ReadTimeouts that DID receive response headers were traced with server overhead 12.3-16.7 ms.",
+  "runs": [
+    {
+      "run": 1,
+      "attempted": 500,
+      "completed": 492,
+      "client_errors": 8,
+      "no_request_id_received": 4,
+      "request_id_without_trace": 0,
+      "server_trace_samples": 496,
+      "missing_explanation": "4 client-side ReadTimeout requests never received HTTP response headers (request_id=None) during cold wave; all 496 requests that received X-Request-Id were traced (0 server drops)."
+    },
+    {
+      "run": 2,
+      "attempted": 500,
+      "completed": 500,
+      "client_errors": 0,
+      "no_request_id_received": 0,
+      "request_id_without_trace": 0,
+      "server_trace_samples": 500,
+      "missing_explanation": "100% traced (0 missing)."
+    },
+    {
+      "run": 3,
+      "attempted": 500,
+      "completed": 500,
+      "client_errors": 0,
+      "no_request_id_received": 0,
+      "request_id_without_trace": 0,
+      "server_trace_samples": 500,
+      "missing_explanation": "100% traced (0 missing)."
+    },
+    {
+      "run": 4,
+      "attempted": 500,
+      "completed": 500,
+      "client_errors": 0,
+      "no_request_id_received": 0,
+      "request_id_without_trace": 0,
+      "server_trace_samples": 500,
+      "missing_explanation": "100% traced (0 missing)."
+    },
+    {
+      "run": 5,
+      "attempted": 500,
+      "completed": 500,
+      "client_errors": 0,
+      "no_request_id_received": 0,
+      "request_id_without_trace": 0,
+      "server_trace_samples": 500,
+      "missing_explanation": "100% traced (0 missing)."
+    }
+  ]
+}

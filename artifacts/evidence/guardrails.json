@@ -1,0 +1,138 @@
+{
+  "timestamp_utc": "2026-12-23T18:43:09.017337+00:00",
+  "synthetic_data_only": true,
+  "text_redaction_cases": [
+    {
+      "case": "indian_phone",
+      "redacted_output": "Call me at [PHONE_1] please",
+      "counts": {
+        "PHONE": 1
+      }
+    },
+    {
+      "case": "email",
+      "redacted_output": "Send receipt to [EMAIL_1]",
+      "counts": {
+        "EMAIL": 1
+      }
+    },
+    {
+      "case": "aadhaar",
+      "redacted_output": "Aadhaar is [AADHAAR_1]",
+      "counts": {
+        "AADHAAR": 1
+      }
+    },
+    {
+      "case": "pan",
+      "redacted_output": "PAN card [PAN_1]",
+      "counts": {
+        "PAN": 1
+      }
+    },
+    {
+      "case": "hindi_devanagari_phone",
+      "redacted_output": "\u092e\u0947\u0930\u093e \u092b\u094b\u0928 \u0928\u0902\u092c\u0930 [PHONE_1] \u0939\u0948",
+      "counts": {
+        "PHONE": 1
+      }
+    },
+    {
+      "case": "hindi_devanagari_aadhaar",
+      "redacted_output": "\u092e\u0947\u0930\u093e \u0906\u0927\u093e\u0930 \u0928\u0902\u092c\u0930 [AADHAAR_1] \u0939\u0948",
+      "counts": {
+        "AADHAAR": 1
+      }
+    },
+    {
+      "case": "order_id_preserved",
+      "redacted_output": "Check status of order TM-1042",
+      "counts": {}
+    }
+  ],
+  "nested_message_redaction": {
+    "sanitized": [
+      {
+        "role": "system",
+        "content": "Escalate to [EMAIL_1] if needed."
+      },
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "text",
+            "text": "[PHONE_1]"
+          },
+          {
+            "type": "text",
+            "text": ""
+          }
+        ]
+      },
+      {
+        "role": "assistant",
+        "content": "",
+        "tool_calls": [
+          {
+            "id": "c1",
+            "type": "function",
+            "function": {
+              "name": "lookup",
+              "arguments": {
+                "nested": {
+                  "pan": "[PAN_1]"
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "counts": {
+      "EMAIL": 1,
+      "PHONE": 1,
+      "PAN": 1
+    }
+  },
+  "tool_description_redaction": {
+    "sanitized": [
+      {
+        "type": "function",
+        "function": {
+          "name": "f",
+          "description": "Call [PHONE_1]",
+          "parameters": {
+            "type": "object",
+            "properties": {}
+          }
+        }
+      }
+    ],
+    "counts": {
+      "PHONE": 1
+    }
+  },
+  "blocked_topic_cases": [
+    {
+      "text": "Explain GAMBLING strategies",
+      "blocked": [
+        "gambling"
+      ],
+      "result": "topic:gambling"
+    },
+    {
+      "text": "Tell me about crypto-betting!",
+      "blocked": [
+        "crypto betting"
+      ],
+      "result": "topic:crypto_betting"
+    },
+    {
+      "text": "Where is my order?",
+      "blocked": [
+        "gambling"
+      ],
+      "result": null
+    }
+  ]
+}

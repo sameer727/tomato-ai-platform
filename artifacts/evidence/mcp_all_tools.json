@@ -1,0 +1,165 @@
+{
+  "timestamp_utc": "2026-12-23T18:43:09.017337+00:00",
+  "source": "local_sqlite_ledger",
+  "date": "2026-12-23",
+  "timezone": "Asia/Kolkata",
+  "tools": {
+    "get_top_spending_teams": {
+      "date": "2026-12-23",
+      "timezone": "Asia/Kolkata",
+      "utc_range": {
+        "start": "2026-12-22T18:30:00+00:00",
+        "end": "2026-12-23T18:30:00+00:00"
+      },
+      "currency": "INR",
+      "teams": [
+        {
+          "team_id": "eval_26ac486391",
+          "team_name": "Eval-eval_26ac486391",
+          "spend_inr": 7.16352,
+          "total_tokens": 17680,
+          "billable_attempts": 520
+        },
+        {
+          "team_id": "eval_3b75689ef6",
+          "team_name": "Eval-eval_3b75689ef6",
+          "spend_inr": 7.16352,
+          "total_tokens": 17680,
+          "billable_attempts": 520
+        },
+        {
+          "team_id": "eval_8ff7875072",
+          "team_name": "Eval-eval_8ff7875072",
+          "spend_inr": 7.16352,
+          "total_tokens": 17680,
+          "billable_attempts": 520
+        },
+        {
+          "team_id": "eval_a801b4d1f5",
+          "team_name": "Eval-eval_a801b4d1f5",
+          "spend_inr": 7.16352,
+          "total_tokens": 17680,
+          "billable_attempts": 520
+        },
+        {
+          "team_id": "eval_a2588a0c05",
+          "team_name": "Eval-eval_a2588a0c05",
+          "spend_inr": 6.969732,
+          "total_tokens": 17173,
+          "billable_attempts": 505
+        }
+      ]
+    },
+    "get_provider_error_rates": {
+      "date": "2026-12-23",
+      "timezone": "Asia/Kolkata",
+      "utc_range": {
+        "start": "2026-12-22T18:30:00+00:00",
+        "end": "2026-12-23T18:30:00+00:00"
+      },
+      "providers": [
+        {
+          "provider": "unknown",
+          "total_requests": 25,
+          "error_requests": 25,
+          "error_rate": 1.0
+        },
+        {
+          "provider": "openai",
+          "total_requests": 5874,
+          "error_requests": 10,
+          "error_rate": 0.0017
+        },
+        {
+          "provider": "anthropic",
+          "total_requests": 219,
+          "error_requests": 2,
+          "error_rate": 0.0091
+        }
+      ]
+    },
+    "get_lowest_remaining_budgets": {
+      "period": "2026-12",
+      "currency": "INR",
+      "teams": [
+        {
+          "team_id": "eval_264a0cfc6f",
+          "team_name": "Eval-eval_264a0cfc6f",
+          "budget_inr": 0.0,
+          "spent_inr": 0.0,
+          "held_inr": 0.0,
+          "remaining_inr": 0.0
+        },
+        {
+          "team_id": "eval_2cb1c4b927",
+          "team_name": "Eval-eval_2cb1c4b927",
+          "budget_inr": 0.0,
+          "spent_inr": 0.0,
+          "held_inr": 0.0,
+          "remaining_inr": 0.0
+        },
+        {
+          "team_id": "eval_51fbc7d018",
+          "team_name": "Eval-eval_51fbc7d018",
+          "budget_inr": 0.0,
+          "spent_inr": 0.0,
+          "held_inr": 0.0,
+          "remaining_inr": 0.0
+        },
+        {
+          "team_id": "eval_5e8081ecbd",
+          "team_name": "Eval-eval_5e8081ecbd",
+          "budget_inr": 0.0,
+          "spent_inr": 0.0,
+          "held_inr": 0.0,
+          "remaining_inr": 0.0
+        },
+        {
+          "team_id": "eval_66c9c8f69d",
+          "team_name": "Eval-eval_66c9c8f69d",
+          "budget_inr": 0.0,
+          "spent_inr": 0.0,
+          "held_inr": 0.0,
+          "remaining_inr": 0.0
+        }
+      ]
+    },
+    "get_cache_hit_rate": {
+      "date": "2026-12-23",
+      "timezone": "Asia/Kolkata",
+      "utc_range": {
+        "start": "2026-12-22T18:30:00+00:00",
+        "end": "2026-12-23T18:30:00+00:00"
+      },
+      "hits": 7,
+      "misses": 34,
+      "bypass": 6077,
+      "hit_rate_eligible": 0.1707,
+      "hit_rate_total": 0.0011
+    },
+    "get_model_latency_stats": {
+      "date": "2026-12-23",
+      "timezone": "Asia/Kolkata",
+      "utc_range": {
+        "start": "2026-12-22T18:30:00+00:00",
+        "end": "2026-12-23T18:30:00+00:00"
+      },
+      "models": [
+        {
+          "model": "sim-anthropic",
+          "provider": "anthropic",
+          "requests": 217,
+          "avg_latency_ms": 187.51,
+          "avg_overhead_ms": 157.91
+        },
+        {
+          "model": "sim-openai",
+          "provider": "openai",
+          "requests": 5864,
+          "avg_latency_ms": 512.12,
+          "avg_overhead_ms": 71.26
+        }
+      ]
+    }
+  }
+}
