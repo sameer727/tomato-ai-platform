@@ -138,6 +138,7 @@ def test_free_tier_independent_catalog_profile_loads_and_discloses_independence(
     s = Settings(
         provider_mode="live",
         model_catalog_path=str(cat_path),
+        openai_api_key="", anthropic_api_key="", cerebras_api_key="", freepi_api_key="",
         gemini_api_key="gem-test-only",
         groq_api_key="grq-test-only",
     )
@@ -152,29 +153,33 @@ def test_free_tier_independent_catalog_profile_loads_and_discloses_independence(
 def test_all_four_catalog_profiles_filter_uncredentialed_providers():
     from packages.contracts.config import Settings, get_active_models
 
+    empty = dict(
+        openai_api_key="", anthropic_api_key="",
+        gemini_api_key="", groq_api_key="", cerebras_api_key="", freepi_api_key="",
+    )
+
     # 1. Simulator profile
-    s_sim = Settings(provider_mode="simulator", model_catalog_path=str((ROOT / "config" / "models.json").resolve()))
+    s_sim = Settings(provider_mode="simulator", model_catalog_path=str((ROOT / "config" / "models.json").resolve()), **empty)
     assert {m.provider for m in get_active_models(s_sim)} == {"openai", "anthropic"}
 
     # 2. Native OpenAI + Anthropic profile
     s_nat = Settings(
         provider_mode="live",
         model_catalog_path=str((ROOT / "config" / "models.json").resolve()),
-        openai_api_key="oa-test",
-        anthropic_api_key="an-test",
+        **{**empty, "openai_api_key": "oa-test", "anthropic_api_key": "an-test"},
     )
     assert s_nat.configured_providers() == ["openai", "anthropic"]
     assert {m.provider for m in get_active_models(s_nat)} == {"openai", "anthropic"}
 
     # 3. Gemini + Groq profile — Cerebras MUST NOT be eligible without its key!
     free_cat = str((ROOT / "config" / "models.free_tier.json").resolve())
-    s_gg = Settings(provider_mode="live", model_catalog_path=free_cat, gemini_api_key="gm-test", groq_api_key="gq-test")
+    s_gg = Settings(provider_mode="live", model_catalog_path=free_cat, **{**empty, "gemini_api_key": "gm-test", "groq_api_key": "gq-test"})
     assert s_gg.configured_providers() == ["gemini", "groq"]
     active_gg = {m.provider for m in get_active_models(s_gg)}
     assert active_gg == {"gemini", "groq"} and "cerebras" not in active_gg
 
     # 4. Gemini + Cerebras profile — Groq MUST NOT be eligible without its key!
-    s_gc = Settings(provider_mode="live", model_catalog_path=free_cat, gemini_api_key="gm-test", cerebras_api_key="cb-test")
+    s_gc = Settings(provider_mode="live", model_catalog_path=free_cat, **{**empty, "gemini_api_key": "gm-test", "cerebras_api_key": "cb-test"})
     assert s_gc.configured_providers() == ["gemini", "cerebras"]
     active_gc = {m.provider for m in get_active_models(s_gc)}
     assert active_gc == {"gemini", "cerebras"} and "groq" not in active_gc
@@ -263,12 +268,15 @@ def test_gemini_freepi_catalog_profile_and_truthful_identity():
     assert "openai" not in {m.provider for m in live} and "anthropic" not in {m.provider for m in live}
 
     ids = {m.provider: m.upstream_id for m in live}
-    assert ids["gemini"] == "gemini-3.8-flash"
+    assert ids["gemini"] == "gemini-3.1-flash-lite"
     assert ids["freepi"] == "deepseek-v4.1-flash"
+    gem_model = next(m for m in live if m.provider == "gemini")
+    assert gem_model.chat_reasoning_effort == "none"
 
     s = Settings(
         provider_mode="live",
         model_catalog_path=str(cat_path),
+        openai_api_key="", anthropic_api_key="", groq_api_key="", cerebras_api_key="",
         gemini_api_key="gem-test",
         freepi_api_key="fp-test",
     )

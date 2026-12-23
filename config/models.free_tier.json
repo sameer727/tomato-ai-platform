@@ -6,7 +6,7 @@
     {
       "alias": "support-primary",
       "provider": "gemini",
-      "upstream_id": "gemini-3.8-flash",
+      "upstream_id": "gemini-3.1-flash-lite",
       "mode": "live",
       "context_limit": 1048576,
       "output_cap": 8192,
@@ -24,7 +24,8 @@
       },
       "source_url": "https://ai.google.dev/gemini-api/docs/openai",
       "effective_date": "2026-12-24",
-      "pricing_note": "Free-tier prototype rate ($0); verify active Flash model ID in Google AI Studio Rate Limit Dashboard before live run. Free tier may train on prompts outside EEA/UK/CH."
+      "pricing_note": "Verified live 5/5 (chat, SSE+usage, tools, multi-turn tool, json_schema) on 2026-12-24 with reasoning_effort=none. Unpaid free tier ($0).",
+      "chat_reasoning_effort": "none"
     },
     {
       "alias": "support-backup",

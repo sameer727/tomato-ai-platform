@@ -1,0 +1,77 @@
+{
+  "timestamp_utc": "2026-12-23T19:19:56.942380+00:00",
+  "provider": "gemini",
+  "endpoint": "https://generativelanguage.googleapis.com/v1beta/openai/",
+  "billing_tier": "unpaid_free_tier",
+  "actual_billed_cost_inr": 0.0,
+  "probe_results": [
+    {
+      "model_id": "gemini-3.1-flash-lite",
+      "http_status": 200,
+      "latency_ms": 1470.3,
+      "detail": null
+    }
+  ],
+  "verified_model": {
+    "model_id": "gemini-3.1-flash-lite",
+    "checks": {
+      "chat_completion": {
+        "status": "PASS",
+        "latency_ms": 797.0,
+        "content_preview": "OK",
+        "usage": {
+          "prompt_tokens": 13,
+          "completion_tokens": 1,
+          "total_tokens": 14
+        },
+        "finish_reason": "stop",
+        "request_id": "3B4sa7jPCYi54t4PvKSryAU"
+      },
+      "sse_streaming": {
+        "status": "PASS",
+        "latency_ms": 1130.0,
+        "chunks": 2,
+        "content_preview": "1 2 3",
+        "usage": {
+          "prompt_tokens": 12,
+          "completion_tokens": 5,
+          "total_tokens": 17
+        }
+      },
+      "tool_calling": {
+        "status": "PASS",
+        "latency_ms": 506.5,
+        "tool_name": "get_order",
+        "tool_args": "{\"order_id\":\"TM-1042\"}",
+        "usage": {
+          "prompt_tokens": 61,
+          "completion_tokens": 23,
+          "total_tokens": 84
+        }
+      },
+      "multi_turn_tool": {
+        "status": "PASS",
+        "latency_ms": 1084.1,
+        "content_preview": "The status of your order TM-1042 is \"undelivered,\" and the order itself has been cancelled.",
+        "usage": {
+          "prompt_tokens": 128,
+          "completion_tokens": 25,
+          "total_tokens": 153
+        }
+      },
+      "structured_json_schema": {
+        "status": "PASS",
+        "latency_ms": 1119.9,
+        "parsed": {
+          "decision": "eligible"
+        },
+        "usage": {
+          "prompt_tokens": 24,
+          "completion_tokens": 11,
+          "total_tokens": 35
+        }
+      }
+    }
+  },
+  "two_provider_status": "PENDING_SECOND_PROVIDER_KEY"
+}

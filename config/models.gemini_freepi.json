@@ -7,7 +7,7 @@
     {
       "alias": "support-primary",
       "provider": "gemini",
-      "upstream_id": "gemini-3.8-flash",
+      "upstream_id": "gemini-3.1-flash-lite",
       "mode": "live",
       "context_limit": 1048576,
       "output_cap": 8192,
@@ -25,7 +25,8 @@
       },
       "source_url": "https://ai.google.dev/gemini-api/docs/openai",
       "effective_date": "2026-12-24",
-      "pricing_note": "Actual billed cost: $0 on Google AI Studio Free Tier (per-project RPM/TPM/RPD limits apply). Free tier may use inputs to improve products outside EEA/UK/CH."
+      "pricing_note": "Verified live 5/5 (chat, SSE+usage, tool calling, multi-turn tool, json_schema) on 2026-12-24 with reasoning_effort=none. Actual billed cost: $0 on unpaid free tier (per-project limits apply).",
+      "chat_reasoning_effort": "none"
     },
     {
       "alias": "support-backup",
