@@ -37,6 +37,8 @@ def bootstrap(mode: str = "simulator", enable_eval_hooks: bool = False) -> None:
                 val = secrets.token_hex(32)
             elif k == "ADMIN_BOOTSTRAP_PASSWORD" and not val:
                 val = "tomato-admin-local"
+            elif k == "POSTGRES_PASSWORD" and not val:
+                val = secrets.token_urlsafe(24)
             lines.append(f"{k}={val}")
         else:
             lines.append(raw)

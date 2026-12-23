@@ -95,6 +95,7 @@ def get_trace_pipeline(db: TomatoDB | None = None) -> AsyncTracePipeline:
             maxsize=settings.trace_buffer_size,
             batch_size=settings.trace_batch_size,
             redis_url=settings.redis_url if settings.redis_backend == "redis" else None,
+            flush_interval_seconds=settings.trace_flush_interval_ms / 1000.0,
         )
     return _trace_pipeline
 
@@ -396,8 +397,9 @@ def create_gateway_app() -> FastAPI:
 
         try:
             # 1. Authenticate key & load team (blocking DB work off the event loop)
-            key_row, team_row, routing = await run_blocking(
-                _authenticate_and_route,
+            # A single indexed SQLite read (~0.05 ms) avoids a thread-pool round trip
+            # on the admission path; writes still run on the dedicated DB executor.
+            key_row, team_row, routing = _authenticate_and_route(
                 db,
                 request.headers.get("Authorization"),
                 settings.key_hash_pepper,

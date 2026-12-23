@@ -122,10 +122,12 @@ class AsyncTracePipeline:
         batch_size: int = 50,
         redis_url: str | None = None,
         stream_key: str = "tomato:traces",
+        flush_interval_seconds: float = 0.05,
     ) -> None:
         self.db = db
         self.maxsize = maxsize
         self.batch_size = batch_size
+        self.flush_interval_seconds = max(0.0, float(flush_interval_seconds))
         self._queue: asyncio.Queue[dict[str, Any]] | None = None
         self._fallback_buf: deque[dict[str, Any]] = deque(maxlen=maxsize)
         self._retry_buf: deque[dict[str, Any]] = deque(maxlen=maxsize)
@@ -213,8 +215,21 @@ class AsyncTracePipeline:
         }
 
     def persist_batch(self, batch: list[dict[str, Any]]) -> None:
-        written = persist_trace_batch(self.db, batch)
-        self.persisted_count += written
+        # Retry brief cross-process SQLite lock contention so telemetry is not silently
+        # dropped under bursty multi-worker load.
+        import random
+        import sqlite3
+
+        deadline = time.monotonic() + 15.0
+        while True:
+            try:
+                written = persist_trace_batch(self.db, batch)
+                self.persisted_count += written
+                return
+            except sqlite3.OperationalError as exc:
+                if ("locked" not in str(exc).lower() and "busy" not in str(exc).lower()) or time.monotonic() >= deadline:
+                    raise
+                time.sleep(random.uniform(0.0005, 0.002))
 
     async def _publish_redis(self, batch: list[dict[str, Any]]) -> None:
         assert self._redis is not None
@@ -273,15 +288,29 @@ class AsyncTracePipeline:
                 assert self._queue is not None
                 first = await asyncio.wait_for(self._queue.get(), timeout=0.1)
                 batch.append(first)
-                while len(batch) < self.batch_size and not self._queue.empty():
-                    batch.append(self._queue.get_nowait())
             except asyncio.TimeoutError:
-                pass
+                continue
             except asyncio.CancelledError:
                 break
-            if batch:
-                try:
-                    async with self._get_deliver_lock():
-                        await self._deliver(batch)
-                except Exception:
-                    self.dropped_count += len(batch)
+            try:
+                async with self._get_deliver_lock():
+                    # Linger briefly so bursts are batched into one short write transaction
+                    # instead of one transaction per request (avoids write-lock contention).
+                    deadline = time.monotonic() + self.flush_interval_seconds
+                    while len(batch) < self.batch_size:
+                        while len(batch) < self.batch_size and not self._queue.empty():
+                            batch.append(self._queue.get_nowait())
+                        if len(batch) >= self.batch_size:
+                            break
+                        remaining = deadline - time.monotonic()
+                        if remaining <= 0:
+                            break
+                        try:
+                            batch.append(await asyncio.wait_for(self._queue.get(), timeout=remaining))
+                        except asyncio.TimeoutError:
+                            break
+                    await self._deliver(batch)
+            except asyncio.CancelledError:
+                break
+            except Exception:
+                self.dropped_count += len(batch)

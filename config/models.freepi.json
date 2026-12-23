@@ -1,0 +1,53 @@
+{
+  "_note": "OPTIONAL FreePi proxy profile, preserved for accounts that only have a FreePi API key. OpenAI-wire and Anthropic-wire requests both terminate at the same FreePi upstream account, so this is NOT independent two-provider redundancy. Point OPENAI_BASE_URL/ANTHROPIC_BASE_URL and keys at FreePi and set PROVIDER_ACCOUNT_LABEL=shared-freepi-account if using this profile. Do not claim this profile satisfies independent-provider compliance.",
+  "catalog_version": "2026-12-23.freepi-optional.v1",
+  "usd_inr_default": 84.0,
+  "models": [
+    {
+      "alias": "freepi-primary",
+      "provider": "openai",
+      "upstream_id": "deepseek-v4.1-flash",
+      "mode": "live",
+      "context_limit": 128000,
+      "output_cap": 4096,
+      "supports_streaming": true,
+      "supports_tools": true,
+      "supports_json_schema": true,
+      "quality_rank": 88,
+      "latency_seed_ms": 650,
+      "priority": 10,
+      "currency": "USD",
+      "pricing_per_million": {
+        "input": 0.07,
+        "cached_input": 0.014,
+        "output": 0.28
+      },
+      "source_url": "https://inference.freepi.ai/pricing",
+      "effective_date": "2026-12-22",
+      "pricing_note": "Optional FreePi account fixture rate; confirm vendor rate card before quoting real spend."
+    },
+    {
+      "alias": "freepi-backup",
+      "provider": "anthropic",
+      "upstream_id": "deepseek-v4.1-flash",
+      "mode": "live",
+      "context_limit": 200000,
+      "output_cap": 4096,
+      "supports_streaming": true,
+      "supports_tools": true,
+      "supports_json_schema": false,
+      "quality_rank": 90,
+      "latency_seed_ms": 720,
+      "priority": 20,
+      "currency": "USD",
+      "pricing_per_million": {
+        "input": 0.07,
+        "cached_input": 0.014,
+        "output": 0.28
+      },
+      "source_url": "https://inference.freepi.ai/pricing",
+      "effective_date": "2026-12-22",
+      "pricing_note": "Optional FreePi account fixture rate; both wire formats share one upstream account."
+    }
+  ]
+}

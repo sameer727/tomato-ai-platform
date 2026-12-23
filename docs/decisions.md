@@ -44,4 +44,4 @@
 
 10. **Load Test Interpretation**:
     - The load driver never estimates overhead by subtracting a percentile from another. It records server `overhead_ms`/`full_overhead_ms` per request and reports client TTFT/total separately.
-    - SQLite at 50-way concurrency still misses the 50 ms p95 target (76–87 ms measured across three 500-stream runs with 4 workers); the remediation is the implemented PostgreSQL + Redis multi-worker path, which remains unverified without Docker.
+    - Final local SQLite baseline at 50-way concurrency **passes** the 50 ms p95 target after trace batching/lingering, low-latency SQLite write-lock retry, direct admission auth/route read, cached catalog lookup and a fair warm-up client: p95 37.54–44.28 ms across three 500-stream runs with 4 workers and zero errors. The implemented PostgreSQL + Redis multi-worker path remains unverified at runtime without Docker.

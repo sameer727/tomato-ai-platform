@@ -52,7 +52,8 @@ def test_live_provider_inventory(live_client):
     assert len(r.json()["providers"]) >= 2
     ready = live_client.get("/health/ready").json()
     assert ready["provider_mode"] == "live"
-    assert ready["disclosure"]["jointly_operated_account"] in (True, False)
+    assert isinstance(ready["disclosure"]["independent_provider_redundancy"], bool)
+    assert "shared_upstream_account" in ready["disclosure"]
 
 
 @pytest.mark.parametrize("provider", ["openai", "anthropic"])
@@ -136,3 +137,57 @@ def test_live_failover_both_directions(live_client):
 
 def _other(provider: str) -> str:
     return "anthropic" if provider == "openai" else "openai"
+
+
+def test_live_token_accounting_matches_provider_usage(live_client):
+    """A real JSON completion must settle provider-reported usage into the ledger."""
+    key = _team(live_client, budget_inr=5)
+    r = live_client.post(
+        "/v1/chat/completions",
+        headers={"Authorization": f"Bearer {key}"},
+        json={"model": "auto", "max_tokens": 32, "messages": [{"role": "user", "content": "Reply with OK."}]},
+    )
+    assert r.status_code == 200, r.text
+    usage = r.json()["usage"]
+    assert usage["total_tokens"] == usage["prompt_tokens"] + usage["completion_tokens"]
+    assert usage["total_tokens"] > 0
+    ready = live_client.get("/health/ready").json()
+    assert ready["provider_mode"] == "live"
+    assert ready["disclosure"]["independent_provider_redundancy"] is True
+
+
+def test_live_two_model_evaluation_matrix(live_client):
+    """Prepare a real 2x2 eval only when both official providers are reachable."""
+    admin_login = live_client.post("/api/admin/auth/login", json={"password": os.getenv("ADMIN_BOOTSTRAP_PASSWORD", "tomato-admin-local")})
+    assert admin_login.status_code == 200, admin_login.text
+    headers = {"Authorization": f"Bearer {admin_login.json()['token']}"}
+    meta = live_client.get("/api/admin/meta").json()
+    live_models = [m["alias"] for m in meta.get("models", []) if m.get("mode") == "live"]
+    assert len(live_models) >= 2, "live catalog must contain two independent provider models"
+    created = live_client.post(
+        "/api/admin/evals",
+        headers=headers,
+        json={
+            "dataset_id": "ds_support_triage_v1",
+            "prompt_slug": "support-triage",
+            "version_a": 1,
+            "version_b": 2,
+            "model_a": live_models[0],
+            "model_b": live_models[1],
+            "team_id": "team_40",
+        },
+    )
+    assert created.status_code == 202, created.text
+    run_id = created.json()["run_id"]
+    import time
+
+    final = None
+    for _ in range(240):
+        time.sleep(2)
+        detail = live_client.get(f"/api/admin/evals/{run_id}", headers=headers).json()
+        final = detail
+        if detail["run"]["status"] in ("completed", "failed"):
+            break
+    assert final and final["run"]["status"] == "completed", final
+    cells = {(c["prompt_version"], c["model_alias"]): c for c in final["cells"]}
+    assert len(cells) == 4, "expected all four prompt-version x model cells"

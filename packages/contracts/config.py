@@ -5,6 +5,7 @@ import os
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, Literal
+from urllib.parse import urlparse
 
 from dotenv import load_dotenv
 from pydantic import BaseModel, Field
@@ -123,7 +124,8 @@ class Settings(BaseModel):
     breaker_open_seconds: int = Field(default_factory=lambda: int(os.getenv("BREAKER_OPEN_SECONDS", "30")))
 
     trace_buffer_size: int = Field(default_factory=lambda: int(os.getenv("TRACE_BUFFER_SIZE", "10000")))
-    trace_batch_size: int = Field(default_factory=lambda: int(os.getenv("TRACE_BATCH_SIZE", "50")))
+    trace_batch_size: int = Field(default_factory=lambda: int(os.getenv("TRACE_BATCH_SIZE", "200")))
+    trace_flush_interval_ms: int = Field(default_factory=lambda: int(os.getenv("TRACE_FLUSH_INTERVAL_MS", "200")))
     shadow_enabled: bool = Field(
         default_factory=lambda: os.getenv("SHADOW_ENABLED", "false").lower() in ("1", "true", "yes")
     )
@@ -144,21 +146,33 @@ class Settings(BaseModel):
     def provider_disclosure(self) -> dict[str, Any]:
         """Describe honestly whether the adapters share one upstream account.
 
-        A single vendor account exposed through two wire formats still produces two
-        real HTTP adapters, but it is not independent provider redundancy.
+        A single vendor account exposed through two wire formats (for example an
+        optional FreePi proxy) still produces two real HTTP adapters, but it is not
+        independent provider redundancy. Same base host, same key or an explicit
+        provider account label all mark the deployment as shared.
         """
-        same_account = bool(
-            self.provider_account_label
-            or (
-                self.openai_api_key
-                and self.anthropic_api_key
-                and self.openai_api_key == self.anthropic_api_key
-            )
+        def _host(url: str) -> str:
+            try:
+                return (urlparse(url if "://" in url else "https://" + url).hostname or "").lower()
+            except Exception:
+                return ""
+
+        openai_host = _host(self.openai_base_url)
+        anthropic_host = _host(self.anthropic_base_url)
+        same_host = bool(openai_host and openai_host == anthropic_host)
+        same_key = bool(
+            self.openai_api_key and self.anthropic_api_key
+            and self.openai_api_key == self.anthropic_api_key
         )
+        same_account = bool(self.provider_account_label or same_host or same_key)
         return {
             "shared_upstream_account": same_account,
             "label": self.provider_account_label or ("shared-account" if same_account else ""),
             "independent_provider_redundancy": not same_account,
+            "openai_base_host": openai_host,
+            "anthropic_base_host": anthropic_host,
+            "same_upstream_host": same_host,
+            "same_api_key": same_key,
         }
 
     def live_readiness(self) -> dict[str, Any]:
@@ -198,16 +212,15 @@ def get_settings() -> Settings:
     return Settings()
 
 
-@lru_cache(maxsize=8)
-def _load_catalog_cached(target_str: str, mtime_ns: int) -> ModelCatalog:
-    del mtime_ns
+@lru_cache(maxsize=16)
+def _load_catalog_cached(target_str: str) -> ModelCatalog:
     data = json.loads(Path(target_str).read_text(encoding="utf-8"))
     return ModelCatalog.model_validate(data)
 
 
 def load_catalog(path: str | None = None) -> ModelCatalog:
     target = Path(path or get_settings().model_catalog_path).resolve()
-    return _load_catalog_cached(str(target), target.stat().st_mtime_ns)
+    return _load_catalog_cached(str(target))
 
 
 def get_active_models(settings: Settings | None = None) -> list[ModelCatalogEntry]:

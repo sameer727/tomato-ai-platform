@@ -78,3 +78,45 @@ async def test_stream_trace_has_first_content_and_full_overhead(platform):
         assert trace["overhead_ms"] is not None and trace["overhead_ms"] >= 0
         assert trace["full_overhead_ms"] is not None and trace["full_overhead_ms"] >= 0
         assert trace["prompt_tokens"] > 0 and trace["cost_inr"] >= 0
+
+
+def test_live_catalog_uses_two_distinct_official_providers_and_keeps_freepi_optional():
+    import json
+
+    live = json.loads((ROOT / "config" / "models.json").read_text(encoding="utf-8"))
+    live_models = [m for m in live["models"] if m["mode"] == "live"]
+    assert {m["provider"] for m in live_models} == {"openai", "anthropic"}
+    assert len({m["upstream_id"] for m in live_models}) == len(live_models), "live providers must use distinct upstream models"
+    assert all("freepi.ai" not in m["source_url"] for m in live_models), "FreePi must not be the default official catalog"
+    assert all(m["source_url"].startswith("https://") and m["effective_date"] and m["pricing_per_million"]["input"] > 0 for m in live_models)
+    optional = ROOT / "config" / "models.freepi.json"
+    assert optional.exists(), "FreePi optional profile should be preserved separately"
+    freepi = json.loads(optional.read_text(encoding="utf-8"))
+    assert any(m["provider"] == "openai" for m in freepi["models"])
+    assert any(m["provider"] == "anthropic" for m in freepi["models"])
+    assert "NOT independent" in freepi["_note"]
+
+
+def test_shared_upstream_host_is_never_reported_as_independent():
+    from packages.contracts.config import Settings
+
+    shared = Settings(
+        provider_mode="live",
+        openai_api_key="key-a",
+        anthropic_api_key="key-b",
+        openai_base_url="https://inference.freepi.ai/v1",
+        anthropic_base_url="https://inference.freepi.ai",
+    )
+    disclosure = shared.provider_disclosure()
+    assert disclosure["shared_upstream_account"] is True
+    assert disclosure["same_upstream_host"] is True
+    assert disclosure["independent_provider_redundancy"] is False
+
+    independent = Settings(
+        provider_mode="live",
+        openai_api_key="key-a",
+        anthropic_api_key="key-b",
+        openai_base_url="https://api.openai.com/v1",
+        anthropic_base_url="https://api.anthropic.com",
+    )
+    assert independent.provider_disclosure()["independent_provider_redundancy"] is True

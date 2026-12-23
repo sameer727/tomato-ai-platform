@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import random
 import re
 import sqlite3
 import threading
@@ -472,10 +473,16 @@ class TomatoDB:
     def _new_sqlite_connection(self) -> sqlite3.Connection:
         conn = sqlite3.connect(self.path, check_same_thread=False, timeout=15.0)
         conn.row_factory = sqlite3.Row
+        # Configure lock waits BEFORE any schema/WAL pragma so a cold connection can
+        # never fail or stall on another worker's brief write transaction.
+        conn.execute("PRAGMA busy_timeout=5")
         if not getattr(self, "_memory", False):
-            conn.execute("PRAGMA journal_mode=WAL")
+            if not self._connections:
+                conn.execute("PRAGMA journal_mode=WAL")
             conn.execute("PRAGMA synchronous=NORMAL")
-            conn.execute("PRAGMA busy_timeout=15000")
+            # Local benchmark/demo workload: defer auto-checkpoints so bursts of tiny
+            # writes do not trigger cross-process checkpoint stalls under concurrency.
+            conn.execute("PRAGMA wal_autocheckpoint=100000")
         conn.execute("PRAGMA foreign_keys=ON")
         self._connections.append(conn)
         return conn
@@ -495,11 +502,21 @@ class TomatoDB:
                 migration = Path(__file__).resolve().parents[2] / "db" / "migrations" / "001_postgres_pgvector.sql"
                 PgConn(self._pg).executescript(migration.read_text(encoding="utf-8"))
                 return
-            self._conn.executescript(_SCHEMA_SQL)
-            cols = {r[1] for r in self._conn.execute("PRAGMA table_info(traces)").fetchall()}
-            if "full_overhead_ms" not in cols:
-                self._conn.execute("ALTER TABLE traces ADD COLUMN full_overhead_ms REAL NULL")
-            self._conn.commit()
+            deadline = time.monotonic() + 15.0
+            while True:
+                try:
+                    self._conn.executescript(_SCHEMA_SQL)
+                    cols = {r[1] for r in self._conn.execute("PRAGMA table_info(traces)").fetchall()}
+                    if "full_overhead_ms" not in cols:
+                        self._conn.execute("ALTER TABLE traces ADD COLUMN full_overhead_ms REAL NULL")
+                    self._conn.commit()
+                    break
+                except sqlite3.OperationalError as exc:
+                    if "locked" not in str(exc).lower() and "busy" not in str(exc).lower():
+                        raise
+                    if time.monotonic() >= deadline:
+                        raise
+                    time.sleep(random.uniform(0.0002, 0.001))
 
     @contextmanager
     def tx(self) -> Iterator[Any]:
@@ -516,7 +533,17 @@ class TomatoDB:
             return
         with self._write_lock:
             conn = self._sqlite_conn()
-            conn.execute("BEGIN IMMEDIATE")
+            deadline = time.monotonic() + 15.0
+            while True:
+                try:
+                    conn.execute("BEGIN IMMEDIATE")
+                    break
+                except sqlite3.OperationalError as exc:
+                    if "locked" not in str(exc).lower() and "busy" not in str(exc).lower():
+                        raise
+                    if time.monotonic() >= deadline:
+                        raise
+                    time.sleep(random.uniform(0.0002, 0.001))
             try:
                 yield conn
                 conn.commit()

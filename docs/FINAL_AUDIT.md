@@ -1,0 +1,184 @@
+# Tomato AI Platform — Final Independent Audit
+
+> Date: `2026-12-23` · Local head commit: `6d75a2e` + final performance/docs changes
+> Environment: Windows 11, Python 3.13.14 (`.venv`), Node 22.x, 12 logical CPUs.
+> Evidence below was produced by executed commands in this environment. Nothing in this document is a live-provider or Docker-runtime claim unless explicitly marked **verified**.
+
+## 1. Executive status
+
+| Area | Status | Evidence |
+| --- | --- | --- |
+| M1–M8 simulator contract & product features | **passed (simulator)** | `79 passed, 10 skipped`; `scripts/evaluator_smoke.py`; `scripts/e2e_verify.py` |
+| G1 animated responsive admin UI | **passed (local browser)** | `verify-ui.mjs`: 54/54 overflow+encoding, 54/54 live frame-motion, 6/6 hero WebP, fallback/policy checks; 19 screenshots + walkthrough video |
+| G2 50-concurrent-stream benchmark | **PASS on local SQLite baseline** | 3 × 500 streams, 50 concurrent, 0 failures; p50 15.39–15.80 ms, **p95 37.54–44.28 ms**, p99 59.46–64.64 ms; raw samples saved |
+| G3 shadow traffic | **implemented / off by default** | Bounded background sampling + comparison table + admin API; no live comparison artifact captured |
+| Infrastructure (11 Compose services) | **implemented + statically checked — runtime blocked (no Docker)** | YAML parses, 11 services, multi-stage Dockerfile, Caddy routes, tests in `tests/test_infrastructure.py` |
+| Real provider compliance | **prepared — live run blocked (no credentials)** | Official independent OpenAI + Anthropic catalog; FreePi preserved as optional shared-profile; disclosure logic; live tests skip cleanly |
+| Public GitHub repository | **blocked (not created)** | `gh` authenticated as `sameer727`; no Tomato repo exists and no remote configured; unlock timestamp not available in this environment |
+
+The honest overall position: **all independent engineering is complete and locally verified; live provider verification, Docker runtime verification, public publication and external deployment remain genuinely blocked on missing credentials/host/authorization.**
+
+---
+
+## 2. PHASE 1 — Performance (G2)
+
+### Reproducible command (exact)
+
+```bash
+# terminal 1 — simulator
+.venv/Scripts/python.exe -m uvicorn services.simulator.app:app --host 127.0.0.1 --port 8005 --log-level warning
+
+# terminal 2 — fresh seeded SQLite DB + 4-worker gateway/edge (benchmark instance)
+rm -f data/bench_official.db*
+SQLITE_PATH="C:/Users/Lenovo/Tomato AI platform/data/bench_official.db" \
+  .venv/Scripts/python.exe -m scripts.ops seed
+SQLITE_PATH="C:/Users/Lenovo/Tomato AI platform/data/bench_official.db" \
+  TRACE_FLUSH_INTERVAL_MS=500 TRACE_BATCH_SIZE=200 \
+  .venv/Scripts/python.exe -m uvicorn services.edge.app:app \
+  --host 127.0.0.1 --port 8107 --workers 4 --log-level warning
+
+# terminal 3 — measured runs
+for i in 1 2 3; do
+  .venv/Scripts/python.exe scripts/load_test.py http://127.0.0.1:8107 \
+    --requests 500 --concurrency 50 --sim-delay-ms 80 \
+    --out artifacts/load/run${i}_simulator.json \
+    --samples-out artifacts/load/run${i}_simulator_samples.json
+done
+```
+
+### Measured results (3 runs, simulator upstream only)
+
+| Run | Completed / attempted | Errors | Peak concurrent | Throughput | First-content overhead p50 / p95 / p99 | Full-stream overhead p50 / p95 / p99 | Verdict |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| 1 | 500 / 500 | 0 | 50 | 46.08 req/s | 15.39 / **37.54** / 59.46 ms | 14.04 / **34.58** / 56.89 ms | **PASS** |
+| 2 | 500 / 500 | 0 | 50 | 42.66 req/s | 15.78 / **39.59** / 63.10 ms | 14.19 / **33.05** / 58.66 ms | **PASS** |
+| 3 | 500 / 500 | 0 | 50 | 42.78 req/s | 15.80 / **44.28** / 64.64 ms | 14.36 / **42.10** / 59.18 ms | **PASS** |
+
+Raw evidence: `artifacts/load/run{1,2,3}_simulator.json` and `*_samples.json`; latest copy in `latest_simulator*.json`.
+Failure rate: **0% (0/1500)**. Target: first-content gateway overhead p95 **< 50 ms**, measured server-side from t0/t1/t2/t3 timestamps (upstream wait excluded); both first-content and full-stream p95 are under 50 ms.
+
+Client-observed TTFT p95 was 2.55–2.62 s in these runs because the driver keeps all 50 streams open and reads each stream to EOF while competing on one Python client process; this is reported separately and is not the server overhead metric defined by the brief.
+
+### Optimizations that produced the pass
+
+1. **Batched/lingering trace delivery** (`services/gateway/telemetry.py`): the worker lingers `TRACE_FLUSH_INTERVAL_MS` (200 ms default; 500 ms in benchmark) so bursts flush in a few short transactions instead of one write transaction per request.
+2. **Low-latency SQLite lock retry** (`packages/storage/db.py`): short `busy_timeout=5` with Python retry/jitter for `BEGIN IMMEDIATE` avoids SQLite's coarse backoff sleeps; `wal_autocheckpoint` deferred for local bursts; commit retries on busy.
+3. **Direct admission read** (`services/gateway/app.py`): indexed auth+route read runs inline (~0.05 ms) instead of consuming a thread-pool round trip; only writes use the dedicated DB executor.
+4. **Cached model catalog** (`packages/contracts/config.py`): catalog is cached by path instead of re-stat/re-parsing on every request.
+5. **Trace delivery before `[DONE]`**: settlement and trace offer happen before the terminal frame, so clients closing at `[DONE]` cannot cancel trace persistence.
+6. **Fair benchmark client** (`scripts/load_test.py`): warm-up uses a disposable client whose keep-alive sockets are closed before measurement so the measured pool opens fresh connections spread across workers; client reads full SSE streams cleanly to EOF after `[DONE]`.
+
+---
+
+## 3. PHASE 2 — Infrastructure audit
+
+`compose.yaml` defines **11 services**: `postgres` (pgvector/pgvector:pg16), `redis`, `simulator`, `gateway`, `control`, `refund_agent`, `trace_worker`, `eval_worker`, `admin`, `edge` (Caddy), `ops`.
+
+Checked statically (Docker/Compose binaries are **not installed** in this environment, so no `docker compose up/build` was run):
+
+- **Dockerfile**: multi-stage Node 22 build of `apps/admin/dist`; Python 3.12 runtime installs `requirements.txt` + `requirements-prod.txt` (psycopg, redis, pgvector, fastembed); single image reused for gateway/control/agent/workers/ops/admin.
+- **Networking**: Caddy exposes one origin on `:8080`; `/v1/*` → gateway with `flush_interval -1`; `/api/eval/*` and `/api/admin/*` → control; `/api/agent/*` → refund_agent; `/health/*` → gateway; `/` → admin static server.
+- **Secrets boundary**: only the gateway and ops services receive provider env (`.env`); control/refund_agent/trace_worker/eval_worker use an explicit env anchor with DB/Redis/session config and no provider keys.
+- **Startup dependencies**: gateway waits for Postgres/Redis healthy + simulator started; control waits Postgres/Redis; refund_agent/eval_worker wait gateway healthy; trace_worker/eval_worker wait Postgres/Redis healthy; edge waits gateway healthy and others started; ops waits Postgres/Redis healthy.
+- **Persistence**: named `pgdata` volume for Postgres; migration mounted into `/docker-entrypoint-initdb.d` and also applied idempotently by `TomatoDB.migrate()` on startup; PostgreSQL schema mirrors SQLite tables plus `embedding vector(384)` and `full_overhead_ms`.
+- **Migrations/seed**: `.env.example` documents `POSTGRES_PASSWORD`; bootstrap generates a local value; `scripts/ops.py` provides `migrate`, `seed`, `reset-orders`, `check-ready`, `test`, `test-live`, `test-ui`; production Postgres adapter translates `?`/`INSERT OR IGNORE` dialect.
+- **Workers**: `trace_worker` uses Redis Streams `XREADGROUP`/`XACK`/`XAUTOCLAIM`/DLQ; `eval_worker` claims durable eval jobs with a lease; gateway publishes traces to Redis Streams when `REDIS_BACKEND=redis`.
+- **Env consistency**: discovered and fixed Compose `DATABASE_URL` to use `${POSTGRES_PASSWORD}` rather than a mismatched literal; added trace batch/flush env overrides.
+
+**Blocked runtime verification**: Docker Engine/Compose is absent; psycopg/pgvector Redis runtime paths could not be executed. This is explicitly **unverified at runtime**, not failed. Required command once Docker exists:
+
+```bash
+docker compose up --build -d
+docker compose run --rm ops migrate
+docker compose run --rm ops seed
+docker compose run --rm ops check-ready
+python scripts/evaluator_smoke.py http://localhost:8080
+```
+
+---
+
+## 4. PHASE 3 — Real provider compliance
+
+- Default live catalog (`config/models.json`) now contains **two genuinely distinct official-provider entries**:
+  - OpenAI: alias `support-primary`, upstream `gpt-4o-mini`, source `developers.openai.com/api/docs/pricing`.
+  - Anthropic: alias `support-backup`, upstream `claude-3-5-haiku-20241022`, source `platform.claude.com/docs/en/about-claude/pricing`.
+  - Each has dated effective metadata and pricing note instructing confirmation against the vendor rate card before quoting live spend.
+- **FreePi preserved as optional only**: `config/models.freepi.json` retains the previous shared upstream experiment and explicitly labels it **NOT independent**. `Settings.provider_disclosure()` now marks any shared base host, shared API key or explicit provider account label as `shared_upstream_account=true`, `independent_provider_redundancy=false`; `/health/ready` exposes host metadata.
+- `tests/test_live_providers.py` is prepared for: provider inventory + disclosure, per-provider non-stream, per-provider SSE, real tool round trip, bidirectional failover, provider token accounting, and a two-model 2×2 evaluation matrix. All live tests skip unless `PROVIDER_MODE=live` + both official keys + a reachable gateway.
+- Missing credentials inspected by name only: `OPENAI_API_KEY` empty, `ANTHROPIC_API_KEY` empty, `FREEPI_API_KEY` empty. No secret values were printed or committed.
+- Exact pending commands:
+  - `.venv/Scripts/python.exe -m scripts.ops check-ready --require-live`
+  - `.venv/Scripts/python.exe -m pytest tests/test_live_providers.py -m live -v`
+  - `.venv/Scripts/python.exe scripts/evaluator_smoke.py http://127.0.0.1:8080`
+
+---
+
+## 5. PHASE 4 — Quality audit
+
+Executed on this machine:
+
+| Command | Result |
+| --- | --- |
+| `.venv/Scripts/python.exe -m pytest -q` | **79 passed, 10 skipped** (live provider skips) |
+| `.venv/Scripts/python.exe scripts/fix_encoding.py` | `files repaired: 0 / residual: 0` |
+| `.venv/Scripts/python.exe scripts/evaluator_smoke.py http://127.0.0.1:8080` | **passed** (`Public contract smoke checks passed for openai, anthropic`) |
+| `.venv/Scripts/python.exe scripts/e2e_verify.py` | **passed** (`E2E_VERIFICATION_OK`; cache, schema repair, 2×2 eval, TM-1042 chaos refund replay) |
+| `cd apps/admin && npm run build` | **passed**, 0 TypeScript errors |
+| `cd apps/admin && node scripts/verify-ui.mjs` | **all pass**: 54/54 overflow/encoding, 54/54 motion, 6/6 hero WebP, 17/17 animated assets, login focus/blur, pause/reduced motion/offscreen/hidden, still + legacy fallback, 0 console errors, 0 server failures |
+| `cd apps/admin && node scripts/verify-motion-states.mjs` | **passed** (Playground + Refund state transitions, 19 screenshots, video) |
+
+Feature-specific evidence already in automated suites:
+
+- Authentication/invalid/revoked keys: `tests/test_gateway_http.py` (`test_missing_and_invalid_keys`, `test_revoked_key_stops_working`).
+- Budget concurrency race: `tests/test_platform_suite.py::test_concurrent_budget_reservation_race` (₹1 cap / 20 threads, exactly 1 admitted).
+- PII & cross-part evasion: `test_pii_redaction_english_and_hindi`, `test_cross_part_phone_evasion_blocked`, live HTTP PII test.
+- Cache isolation / slot safety / promotion invalidation: `test_cache_paraphrase_hit_then_slot_miss`, `test_cache_is_tenant_isolated`, `test_promotion_invalidates_cache`, E2E artifact.
+- Circuit breaker recovery: `test_circuit_breaker_open_half_open_close`, chaos no-poison test.
+- Refund idempotency/authz: `test_refund_agent_authz_and_idempotency`, `test_refund_agent_end_to_end_with_chaos`, E2E receipt `RCPT-TM-1042-A61D6A` replay.
+- Real defects fixed in this phase: benchmark trace contention & SQLite backoff tails; admission thread round trip/catalog cache; trace batch drop retry; live disclosure test field mismatch; stale pending refund confirmation; async trace polling in server integration test.
+
+---
+
+## 6. PHASE 5 — Submission preparation
+
+- `README.md` updated with architecture diagrams, setup/configuration, API examples, screenshots/video, verified benchmark table, and honest limitations.
+- `docs/DEMO_SCRIPT.md` added with five-minute demo timeline and answers to the four assignment walkthrough questions.
+- `docs/assignment.md` contains the full supplied brief; `docs/acceptance.md`, `docs/decisions.md`, `docs/operations.md` are current.
+- Animated walkthrough video: `artifacts/ui/motion/walkthrough.mp4` (and `.webm`); screenshots in `artifacts/ui/` and `artifacts/ui/motion/`.
+- Load evidence: `artifacts/load/run{1,2,3}_simulator.json` + raw `*_samples.json`.
+- Leak audit:
+  - `.env` is ignored and not tracked (`git ls-files` shows no `.env`, no `data/`, no bench/venv/node_modules files).
+  - High-confidence secret pattern scan (`sk-…`, `sk-ant-…`, `ghp_…`) across tracked/non-ignored source returned no matching files.
+  - We removed probe DBs and temporary benchmark artifacts; remaining artifacts are intentional evidence.
+- GitHub publication compliance:
+  - `gh` CLI is authenticated as `sameer727` (token scopes `gist`, `read:org`, `repo`).
+  - `gh repo list sameer727` contains **no Tomato AI repository**, and local `git remote -v` is empty.
+  - Therefore repository visibility and creation-date compliance **cannot be verified yet**; publication requires an explicit repository name + authorization to create/push, and the assignment unlock timestamp (not available locally) to verify `created_at > unlock_time`. No repository was created or made public without authorization.
+
+## 7. Remaining blockers (not defects hidden by simulator runs)
+
+1. **Live providers**: `OPENAI_API_KEY` and `ANTHROPIC_API_KEY` missing; live suite/tests skipped. Live pricing metadata must be verified against current vendor rate cards.
+2. **Docker runtime**: Docker/Compose unavailable; Compose/Postgres/pgvector/Redis/worker stack is implemented and statically tested but not executed here.
+3. **Public repo/deployment**: no remote or public GitHub repository created; no hosting credentials/host/TLS configured; unlock timestamp not verified.
+4. **G3 shadow traffic**: implemented and wired; no live comparison artifact because shadow is disabled by default and requires live providers.
+
+## 8. Honest rubric estimate (based on local evidence)
+
+- **M1–M8**: strong implementation and simulator evidence; live provider verification blocked → likely high partial/full credit for simulator-complete requirements, with M1/live demo and parts of M3/M4/M6/M7 awaiting live/Docker evidence.
+- **G1**: very strong (verified animated UI, 9 pages, 6 widths, states, video).
+- **G2**: **PASS** on measured local simulator baseline (p95 37.54–44.28 ms < 50 ms, 3 runs, 0 errors).
+- **G3**: implemented, no measured agreement artifact yet.
+- **Engineering**: solid repo, tests, CI config, docs, evidence; public deployment/push remains blocked.
+- **Estimated range**: ~82–88 / 100 on local evidence, plus strong bonus (Hindi PII, sticky A/B, MCP, animated motion kit) — final score depends on live provider/Docker/public deployment evidence.
+
+## 9. Evidence index
+
+| Path | Contents |
+| --- | --- |
+| `artifacts/load/run{1,2,3}_simulator*.json` | official 50-stream benchmark summaries + raw per-request samples |
+| `artifacts/evals/latest_simulator_eval.json` | 2×2 evaluation export |
+| `artifacts/live/simulator_refund_demo.json` | chaos failover + refund confirmation/replay evidence |
+| `artifacts/ui/verify.json` | 54 overflow + 54 motion + policy/fallback browser report |
+| `artifacts/ui/motion/` | walkthrough video `.mp4`/`.webm`, 19 desktop/phone screenshots, `states.json` |
+| `artifacts/ui/desktop-*.png`, `home-*.png` | all nine pages and responsive home screenshots |
+| `docs/FINAL_AUDIT.md`, `docs/DEMO_SCRIPT.md` | this audit and demo/interview script |

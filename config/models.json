@@ -1,15 +1,15 @@
 {
-  "catalog_version": "2026-12-22.v2",
+  "catalog_version": "2026-12-23.live-official.v1",
   "usd_inr_default": 84.0,
-  "usd_inr_note": "Configurable via USD_INR env var. Update before live billing.",
+  "usd_inr_note": "Set a dated USD_INR rate before live billing; pricing is list-price reference metadata and must be confirmed against the vendor rate card.",
   "models": [
     {
       "alias": "support-primary",
       "provider": "openai",
-      "upstream_id": "deepseek-v4.1-flash",
+      "upstream_id": "gpt-4o-mini",
       "mode": "live",
       "context_limit": 128000,
-      "output_cap": 4096,
+      "output_cap": 16384,
       "supports_streaming": true,
       "supports_tools": true,
       "supports_json_schema": true,
@@ -18,21 +18,21 @@
       "priority": 10,
       "currency": "USD",
       "pricing_per_million": {
-        "input": 0.07,
-        "cached_input": 0.014,
-        "output": 0.28
+        "input": 0.15,
+        "cached_input": 0.075,
+        "output": 0.6
       },
-      "source_url": "https://inference.freepi.ai/pricing",
-      "effective_date": "2026-12-22",
-      "pricing_note": "FIXTURE RATE for the FreePi trial account; confirm the vendor rate card before quoting real spend."
+      "source_url": "https://developers.openai.com/api/docs/pricing",
+      "effective_date": "2026-12-23",
+      "pricing_note": "Reference list price for gpt-4o-mini; confirm current OpenAI rate card before quoting real spend."
     },
     {
       "alias": "support-backup",
       "provider": "anthropic",
-      "upstream_id": "deepseek-v4.1-flash",
+      "upstream_id": "claude-3-5-haiku-20241022",
       "mode": "live",
       "context_limit": 200000,
-      "output_cap": 4096,
+      "output_cap": 8192,
       "supports_streaming": true,
       "supports_tools": true,
       "supports_json_schema": false,
@@ -41,13 +41,14 @@
       "priority": 20,
       "currency": "USD",
       "pricing_per_million": {
-        "input": 0.07,
-        "cached_input": 0.014,
-        "output": 0.28
+        "input": 0.8,
+        "cache_creation_input": 1.0,
+        "cache_read_input": 0.08,
+        "output": 4.0
       },
-      "source_url": "https://inference.freepi.ai/pricing",
-      "effective_date": "2026-12-22",
-      "pricing_note": "FIXTURE RATE for the FreePi trial account; confirm the vendor rate card before quoting real spend."
+      "source_url": "https://platform.claude.com/docs/en/about-claude/pricing",
+      "effective_date": "2026-12-23",
+      "pricing_note": "Reference list price for claude-3-5-haiku-20241022; confirm current Anthropic rate card before quoting real spend."
     },
     {
       "alias": "sim-openai",

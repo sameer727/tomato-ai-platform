@@ -199,9 +199,15 @@ def test_real_server_pii_and_ledger(live_server):
         )
         assert r.status_code == 200
         admin = c.post("/api/admin/auth/login", json={"password": "server-admin"}).json()["token"]
-        trace = c.get(
-            f"/api/admin/traces/{r.headers['x-request-id']}",
-            headers={"Authorization": f"Bearer {admin}"},
-        ).json()
+        # Trace delivery is asynchronous by design; poll briefly for the sanitized row.
+        trace = None
+        deadline = time.time() + 8.0
+        while time.time() < deadline:
+            resp = c.get(f"/api/admin/traces/{r.headers['x-request-id']}", headers={"Authorization": f"Bearer {admin}"})
+            if resp.status_code == 200:
+                trace = resp.json()
+                break
+            time.sleep(0.1)
+        assert trace is not None, "trace was not persisted asynchronously"
         assert trace["redactions"]["PHONE"] >= 1 and trace["redactions"]["EMAIL"] >= 1
         assert "98765" not in json.dumps(trace)

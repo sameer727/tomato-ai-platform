@@ -88,7 +88,7 @@ async def one_stream(
                         payload = line[5:].strip()
                         if payload == "[DONE]":
                             saw_done = True
-                            break
+                            continue
                         if ttft_ms is None:
                             obj = json.loads(payload)
                             choices = obj.get("choices") or []
@@ -146,29 +146,40 @@ async def _fetch_server_overheads(
 
 
 async def run_benchmark(
-    base_url: str, total_requests: int, concurrency: int, sim_delay_ms: int, admin_password: str | None = None
+    base_url: str, total_requests: int, concurrency: int, sim_delay_ms: int, admin_password: str | None = None, no_keepalive: bool = False
 ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     base = base_url.rstrip("/")
+    headers = {"Connection": "close"} if no_keepalive else None
     async with httpx.AsyncClient(
-        limits=httpx.Limits(max_connections=concurrency * 2, max_keepalive_connections=concurrency * 2)
+        headers=headers,
+        limits=httpx.Limits(
+            max_connections=concurrency * 2,
+            max_keepalive_connections=0 if no_keepalive else concurrency * 2,
+        ),
     ) as client:
         tr = await client.post(
             f"{base}/api/eval/team",
+            headers={"Connection": "close"},
             json={"rpm": max(1000, total_requests * 2), "budget_inr": 5000},
         )
         tr.raise_for_status()
         api_key = tr.json()["api_key"]
 
-        # Warm-up wave across workers (not counted) so cold-start noise is excluded.
-        warm_sem = asyncio.Semaphore(concurrency)
-        await asyncio.gather(
-            *[
-                one_stream(
-                    client, f"{base}/v1/chat/completions", api_key, warm_sem, {"cur": 0, "peak": 0}, 5
-                )
-                for _ in range(min(20, concurrency))
-            ]
-        )
+        # Warm-up wave across workers on a disposable client (not counted). Its
+        # keep-alive sockets are closed before measurement so the measured pool opens
+        # fresh connections balanced across all workers instead of reusing warmup sockets.
+        async with httpx.AsyncClient(
+            limits=httpx.Limits(max_connections=concurrency * 2, max_keepalive_connections=concurrency * 2)
+        ) as warm_client:
+            warm_sem = asyncio.Semaphore(concurrency)
+            await asyncio.gather(
+                *[
+                    one_stream(
+                        warm_client, f"{base}/v1/chat/completions", api_key, warm_sem, {"cur": 0, "peak": 0}, 5
+                    )
+                    for _ in range(min(20, concurrency))
+                ]
+            )
 
         sem = asyncio.Semaphore(concurrency)
         active = {"cur": 0, "peak": 0}
@@ -266,12 +277,13 @@ def main() -> None:
     p.add_argument("--concurrency", type=int, default=50)
     p.add_argument("--sim-delay-ms", type=int, default=80)
     p.add_argument("--admin-password", default=None)
+    p.add_argument("--no-keepalive", action="store_true")
     p.add_argument("--out", default="artifacts/load/latest_simulator.json")
     p.add_argument("--samples-out", default="artifacts/load/latest_simulator_samples.json")
     args = p.parse_args()
 
     report, samples = asyncio.run(
-        run_benchmark(args.base_url, args.requests, args.concurrency, args.sim_delay_ms, args.admin_password)
+        run_benchmark(args.base_url, args.requests, args.concurrency, args.sim_delay_ms, args.admin_password, args.no_keepalive)
     )
     out_path = Path(args.out)
     out_path.parent.mkdir(parents=True, exist_ok=True)
