@@ -100,8 +100,8 @@ python scripts/evaluator_smoke.py http://localhost:8080
 ## 4. PHASE 3 — Real provider compliance
 
 - Default live catalog (`config/models.json`) now contains **two genuinely distinct official-provider entries**:
-  - OpenAI: alias `support-primary`, upstream `gpt-4o-mini`, source `developers.openai.com/api/docs/pricing`.
-  - Anthropic: alias `support-backup`, upstream `claude-3-5-haiku-20241022`, source `platform.claude.com/docs/en/about-claude/pricing`.
+  - OpenAI: alias `support-primary`, upstream `gpt-6-luna` (verified active; Chat Completions supports streaming/function calling with `reasoning_effort=none`/structured outputs; $0.10 input, $0.01 cached, $0.50 output per MTok), source `developers.openai.com/api/docs/models/gpt-6-luna`.
+  - Anthropic: alias `support-backup`, upstream `claude-haiku-5-5` (verified active; $0.10 input, $0.0125 cache write, $0.01 cache hit, $0.50 output per MTok for <=100k prompts; >100k tier $0.50/$2.50), source `platform.claude.com/docs/en/about-claude/pricing`.
   - Each has dated effective metadata and pricing note instructing confirmation against the vendor rate card before quoting live spend.
 - **FreePi preserved as optional only**: `config/models.freepi.json` retains the previous shared upstream experiment and explicitly labels it **NOT independent**. `Settings.provider_disclosure()` now marks any shared base host, shared API key or explicit provider account label as `shared_upstream_account=true`, `independent_provider_redundancy=false`; `/health/ready` exposes host metadata.
 - `tests/test_live_providers.py` is prepared for: provider inventory + disclosure, per-provider non-stream, per-provider SSE, real tool round trip, bidirectional failover, provider token accounting, and a two-model 2×2 evaluation matrix. All live tests skip unless `PROVIDER_MODE=live` + both official keys + a reachable gateway.
@@ -182,3 +182,11 @@ Feature-specific evidence already in automated suites:
 | `artifacts/ui/motion/` | walkthrough video `.mp4`/`.webm`, 19 desktop/phone screenshots, `states.json` |
 | `artifacts/ui/desktop-*.png`, `home-*.png` | all nine pages and responsive home screenshots |
 | `docs/FINAL_AUDIT.md`, `docs/DEMO_SCRIPT.md` | this audit and demo/interview script |
+
+
+## 10. Latest production pass addendum (Tempo mascot + active models)
+
+- Tempo Motion Kit installed: 34 headphone-Tomato WebPs copied from the kit after verifying its `checks/SHA256SUMS`; no gallery/source copied into the app bundle. Hero served-byte digest updated in `verify-tomato-hero.mjs`; `verify-ui.mjs` reports 54/54 motion, 6/6 hero WebP, 17/17 animated assets, all policy/fallback checks pass; `verify-motion-states.mjs` passes with 19 updated screenshots + refreshed walkthrough video (`artifacts/ui/motion/walkthrough.mp4`); optional promo film copied to `artifacts/ui/motion/tempo-promo.mp4`.
+- Active model correction verified against official docs on 2026-12-23: OpenAI `gpt-6-luna` and Anthropic `claude-haiku-5-5` replace deprecated `gpt-4o-mini` and retired `claude-3-5-haiku-20241022`; adapter forwards `reasoning_effort=none` for gpt-6-luna Chat Completions tools. Tests assert active model IDs and exclude retired IDs. Evaluator provider names remain `["openai","anthropic"]`; FreePi stays optional/shared-disclosure only.
+- Post-change 50-stream repeat on fresh seeded SQLite/4 workers: run 1 **PASS** (p50 21.42 ms, p95 **48.80 ms**, full-stream p95 40.07 ms, 35.64 rps, 0 errors); runs 2–3 on the same accumulating WAL process measured p95 52.58/50.75 ms (full-stream p95 49.89/48.22 ms, 0 errors), reported without hiding the marginal tail. The clean-SQLite 3-run baseline passing 37.54–44.28 ms remains preserved under `artifacts/load/baseline_sqlite/`.
+- Still blocked (unchanged): live provider keys, Docker/PostgreSQL/Redis runtime, public GitHub repo publication/creation-date verification, external HTTPS deployment, and G3 live shadow comparison.

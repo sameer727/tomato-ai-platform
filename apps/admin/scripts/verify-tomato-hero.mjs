@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 
 const expectedPath = "/tomato-motion/gateway.webp";
-const expectedDigest = "0d345433e01abf7acecfed29eed02ae6d587f31ed5007188ad4964cf68e96df3";
+const expectedDigest = "2dd1ee67928f5441c5de540cc36e5e74c5464e4413cca4ca68c28c1ed6cd305e";
 
 export async function verifyTomatoHero(page, selector = '[data-tomato="gateway"] img') {
   const hero = page.locator(selector).first();

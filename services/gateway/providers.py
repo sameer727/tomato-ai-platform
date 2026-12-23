@@ -194,6 +194,8 @@ async def call_provider_non_stream(
                 "max_tokens": max_tokens,
                 "stream": False,
             }
+            if model.chat_reasoning_effort:
+                payload["reasoning_effort"] = model.chat_reasoning_effort
             if tools and tool_choice != "none":
                 payload["tools"] = tools
                 if tool_choice is not None:
@@ -339,6 +341,8 @@ async def stream_provider_events(
                 "stream": True,
                 "stream_options": {"include_usage": True},
             }
+            if model.chat_reasoning_effort:
+                payload["reasoning_effort"] = model.chat_reasoning_effort
             if tools and tool_choice != "none":
                 payload["tools"] = tools
                 if tool_choice is not None:

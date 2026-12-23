@@ -87,6 +87,9 @@ def test_live_catalog_uses_two_distinct_official_providers_and_keeps_freepi_opti
     live_models = [m for m in live["models"] if m["mode"] == "live"]
     assert {m["provider"] for m in live_models} == {"openai", "anthropic"}
     assert len({m["upstream_id"] for m in live_models}) == len(live_models), "live providers must use distinct upstream models"
+    ids = {m["upstream_id"] for m in live_models}
+    assert "gpt-6-luna" in ids and "claude-haiku-5-5" in ids, "live catalog must use current active models"
+    assert "claude-3-5-haiku-20241022" not in ids and "gpt-4o-mini" not in ids, "retired/deprecated models must not ship in live catalog"
     assert all("freepi.ai" not in m["source_url"] for m in live_models), "FreePi must not be the default official catalog"
     assert all(m["source_url"].startswith("https://") and m["effective_date"] and m["pricing_per_million"]["input"] > 0 for m in live_models)
     optional = ROOT / "config" / "models.freepi.json"
