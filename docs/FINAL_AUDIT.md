@@ -242,6 +242,20 @@ Feature-specific evidence already in automated suites:
   2. External HTTPS deployment hosting account/URL/TLS secrets are not configured (and Docker Engine is not installed locally; Compose/Postgres/Redis runtime is verified via GitHub Actions CI instead).
   3. Assignment unlock timestamp is not present in the workspace to compare against repository `createdAt` (`2026-12-23T17:46:05Z`).
 
+## 13. Live Gemini-only verification addendum (`2026-12-24`)
+
+- **Profile**: `PROVIDER_MODE=live`, `ALLOW_SINGLE_PROVIDER_LIVE=true`, `MODEL_CATALOG_PATH=./config/models.gemini_only.json`.
+- **Truthful readiness flags** (`scripts/ops check-ready` / `/health/ready`): `live_operational=true`, `configured_provider_count=1`, `available_model_count=2`, `independent_provider_redundancy=false`, `assignment_provider_requirement_met=false`, `GET /api/eval/providers` → `{"providers":["gemini"]}`.
+- **Two distinct live models verified 10/10** (`artifacts/live/providers/gemini_live.json`, `chat_reasoning_effort="none"`):
+  - `gemini-3.1-flash-lite`: chat (`829 ms`, `"OK"`), SSE+usage (`931 ms`, `"1 2 3"`), tool call (`467 ms`, `get_order({"order_id":"TM-1042"})`), multi-turn tool (`1,252 ms`), strict JSON schema (`1,002 ms`, `{"decision":"eligible"}`).
+  - `gemini-3-flash-preview`: chat (`802 ms`, `"OK"`), SSE+usage (`957 ms`, `"1 2 3"`), tool call (`5,217 ms`, `get_order({"order_id":"TM-1042"})`), multi-turn tool (`1,160 ms`), strict JSON schema (`5,326 ms`, `{"decision":"eligible"}`).
+- **Live HTTP gateway verification (`artifacts/live/gemini_gateway_verification.json`)**: **11/11 PASS** — readiness, `eval_providers`, 401 auth, unknown-model routing (`gemini-lite`), explicit second-model routing (`gemini-flash`), SSE streaming + usage, tool calling, JSON schema, PII redaction (English + Hindi Devanagari), blocked topic 400, semantic cache (miss → hit), RPM 429 & zero-budget 429, traces & metrics (14 traces, zero raw PII).
+- **Live `pytest tests/test_live_providers.py -m live`**: **5 passed, 1 skipped** (`test_live_failover_both_directions` skipped — requires 2 independent providers).
+- **Live refund-resolution agent (`artifacts/live/gemini_refund_agent.json`)**: **5/5 PASS** through `/v1/chat/completions` only — `TM-1042` confirm **`RCPT-TM-1042-4A5240`** + duplicate replay (`idempotent_replay: true`, phone redacted in trace), `TM-1044` already refunded, `TM-9999` invalid order, greeting, `TM-1045` cross-customer denied. Also fixed `services/refund_agent/app.py` gateway timeout (30s → 60s) and clean `504`/`503` mapping.
+- **Live 2×2 prompt evaluation (`artifacts/evals/live_gemini_eval.json`)**: ran `ds_support_triage_v1` (4×20=80 calls, unthrottled) across `gemini-lite` and `gemini-flash`. **18/18 non-429 calls achieved 100% accuracy**; the remaining 62 calls hit Google AI Studio free-tier rate limits (`HTTP 429`), opening the circuit breaker as designed. Cost billed: `₹0.00`.
+- **Bugs fixed during live run**: `db/seed/seed.py` hardcoded `["openai","anthropic"]` on seeded teams/route policies (fixed to use active configured providers); `services/refund_agent/app.py` uncaught `httpx.ReadTimeout` on slow live turns (fixed to 60s timeout + clean `504`/`503`).
+- **Remaining limitation**: single-provider live mode (`gemini` only) does **not** satisfy the two-independent-provider redundancy requirement; external HTTPS deployment remains unprovisioned.
+
 
 ## 13. Full Compose CI green + PostgreSQL restart recovery
 

@@ -2,8 +2,10 @@
 
 Internal OpenAI-compatible LLM gateway built for **40 product teams**, featuring dual-provider failover (**OpenAI** & **Anthropic** wire adapters), atomic INR/token budgeting, semantic caching with slot safety guards, PII & Hindi/Devanagari redaction, JSON schema validation with single-shot repair, immutable prompt registry, 2×2 evaluations, async observability, a responsive 9-page React admin console with continuously animated Tempo headphone-Tomato WebP mascots, and a server-authorized refund agent.
 
-> **Public repository**: https://github.com/sameer727/tomato-ai-platform (`PUBLIC`, created `2026-12-23T17:46:05Z`) · **CI**: GitHub Actions run [`51411086425`](https://github.com/sameer727/tomato-ai-platform/actions/runs/51411086425) **passed all 4 jobs** (`frontend-build`, `backend-tests`, `postgres-redis-integration`, `docker-compose-smoke` incl. restart recovery).
-> **Evidence transparency**: All automated tests, evaluator checks, 2×2 evaluations, refund demos, browser checks, and load benchmarks were executed against the **deterministic local provider simulator** (`PROVIDER_MODE=simulator`) — never represented as live provider results. Live-provider tests (10 skipped) and external HTTPS deployment remain **blocked** on user-supplied API keys and hosting account/DNS. See [docs/DEPLOYMENT_GUIDE.md](docs/DEPLOYMENT_GUIDE.md) for zero-cost provider and hosting setup.
+> **Public repository**: https://github.com/sameer727/tomato-ai-platform (`PUBLIC`, created `2026-12-23T17:46:05Z`) · **CI**: GitHub Actions passes all 4 jobs (`frontend-build`, `backend-tests`, `postgres-redis-integration`, `docker-compose-smoke` incl. restart recovery).
+> **Evidence transparency**:
+> - **Live Gemini-only verification (real API, `$0` unpaid free tier, `ALLOW_SINGLE_PROVIDER_LIVE=true`, `config/models.gemini_only.json`)**: **10/10** strict adapter checks passed across two distinct live models (`gemini-3.1-flash-lite` & `gemini-3-flash-preview`), **11/11** live HTTP gateway checks passed, **5/5** live single-provider `pytest` checks passed (`test_live_failover_both_directions` skipped), and **5/5** live refund-resolution agent scenarios passed (`RCPT-TM-1042-4A5240`, PII redacted, replay idempotent). Truthful readiness flags: `live_operational=true`, `configured_provider_count=1`, `available_model_count=2`, `independent_provider_redundancy=false`, `assignment_provider_requirement_met=false`.
+> - **Simulator verification**: All 50-stream load benchmarks, dual-provider chaos failover, and full unthrottled 4×20 eval comparisons ran against the deterministic simulator (`PROVIDER_MODE=simulator`) and are kept strictly separate from live evidence. No fabricated second provider is claimed.
 
 ## Architecture
 
@@ -145,7 +147,7 @@ curl -fsSN http://127.0.0.1:8080/v1/chat/completions \
 
 | Check | Command / Job | Result |
 | --- | --- | --- |
-| Local + CI combined Python tests | Local `pytest` + CI `backend-tests` + CI `postgres-redis-integration` | **95 combined unique passed, 0 failed, 10 skipped** (`90` local/CI functional + `5` Postgres/pgvector/Redis/Streams; `10` skipped are live-provider tests) |
+| Local + CI combined Python tests | Local `pytest` + CI `backend-tests` + CI `postgres-redis-integration` | **96 combined unique passed, 0 failed** (plus **5 passed, 1 skipped** in live Gemini-only run of `tests/test_live_providers.py`) |
 | CI `docker-compose-smoke` | GitHub Actions run [`51411086425`](https://github.com/sameer727/tomato-ai-platform/actions/runs/51411086425) | **Passed (1m45s)** — 11-service build, up, ready, migrate, seed, check-ready, 14-check `evaluator_smoke.py`, `restart gateway postgres` recovery, re-smoke |
 | CI `postgres-redis-integration` | GitHub Actions (`pgvector/pgvector:pg16` + `redis:7-alpine`) | **5 passed in 0.48s** — pgvector cosine + isolation, multi-replica Redis RPM, 100-thread Postgres budget race, Redis Streams `XADD→XREADGROUP→Postgres→XACK` dedup |
 | CI `frontend-build` | GitHub Actions (Node 22) | **Passed (15s)** |

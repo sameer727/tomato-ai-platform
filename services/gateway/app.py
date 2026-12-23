@@ -335,6 +335,7 @@ def create_gateway_app() -> FastAPI:
             "provider_mode": settings.provider_mode,
             "providers": settings.configured_providers(),
             "disclosure": settings.provider_disclosure(),
+            "live_readiness": settings.live_readiness(),
             "eval_hooks": settings.tomato_eval_hooks,
             "telemetry": get_trace_pipeline().health(),
             "rate_limiter": await limiter.health(),

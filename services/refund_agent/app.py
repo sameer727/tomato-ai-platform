@@ -289,9 +289,10 @@ def create_agent_app() -> FastAPI:
         pending_confirmation: dict[str, Any] | None = None
         final_reply = ""
 
+        import httpx
         from services.internal_client import internal_client
 
-        async with internal_client(timeout=30.0) as client:
+        async with internal_client(timeout=60.0) as client:
             for turn in range(6):
                 headers = {
                     "Authorization": f"Bearer {agent_key}",
@@ -301,16 +302,21 @@ def create_agent_app() -> FastAPI:
                 if chaos and turn == 0:
                     headers["X-Tomato-Chaos"] = f"fail-provider={chaos}"
 
-                resp = await client.post(
-                    gw_url,
-                    headers=headers,
-                    json={
-                        "model": "auto",
-                        "messages": sess["messages"],
-                        "tools": AGENT_TOOLS,
-                        "tool_choice": "auto",
-                    },
-                )
+                try:
+                    resp = await client.post(
+                        gw_url,
+                        headers=headers,
+                        json={
+                            "model": "auto",
+                            "messages": sess["messages"],
+                            "tools": AGENT_TOOLS,
+                            "tool_choice": "auto",
+                        },
+                    )
+                except httpx.TimeoutException as exc:
+                    raise TomatoError(504, "gateway_timeout", "Gateway timed out during agent turn.", error_type="server_error") from exc
+                except httpx.HTTPError as exc:
+                    raise TomatoError(503, "gateway_unavailable", "Gateway unreachable during agent turn.", error_type="server_error") from exc
                 req_id = resp.headers.get("X-Request-Id")
                 provider = resp.headers.get("X-Tomato-Provider")
                 fallback = resp.headers.get("X-Tomato-Fallback") == "true"

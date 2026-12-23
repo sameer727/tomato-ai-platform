@@ -1,77 +1,141 @@
 {
-  "timestamp_utc": "2026-12-23T19:19:56.942380+00:00",
+  "timestamp_utc": "2026-12-23T19:25:46.258260+00:00",
   "provider": "gemini",
   "endpoint": "https://generativelanguage.googleapis.com/v1beta/openai/",
   "billing_tier": "unpaid_free_tier",
   "actual_billed_cost_inr": 0.0,
-  "probe_results": [
+  "verified_models": [
     {
       "model_id": "gemini-3.1-flash-lite",
-      "http_status": 200,
-      "latency_ms": 1470.3,
-      "detail": null
-    }
-  ],
-  "verified_model": {
-    "model_id": "gemini-3.1-flash-lite",
-    "checks": {
-      "chat_completion": {
-        "status": "PASS",
-        "latency_ms": 797.0,
-        "content_preview": "OK",
-        "usage": {
-          "prompt_tokens": 13,
-          "completion_tokens": 1,
-          "total_tokens": 14
+      "checks": {
+        "chat_completion": {
+          "status": "PASS",
+          "latency_ms": 829.1,
+          "content_preview": "OK",
+          "usage": {
+            "prompt_tokens": 16,
+            "completion_tokens": 1,
+            "total_tokens": 17
+          },
+          "finish_reason": "stop",
+          "request_id": "LCAsa9y0FJ_a3LUP26Cy4As"
         },
-        "finish_reason": "stop",
-        "request_id": "3B4sa7jPCYi54t4PvKSryAU"
-      },
-      "sse_streaming": {
-        "status": "PASS",
-        "latency_ms": 1130.0,
-        "chunks": 2,
-        "content_preview": "1 2 3",
-        "usage": {
-          "prompt_tokens": 12,
-          "completion_tokens": 5,
-          "total_tokens": 17
-        }
-      },
-      "tool_calling": {
-        "status": "PASS",
-        "latency_ms": 506.5,
-        "tool_name": "get_order",
-        "tool_args": "{\"order_id\":\"TM-1042\"}",
-        "usage": {
-          "prompt_tokens": 61,
-          "completion_tokens": 23,
-          "total_tokens": 84
-        }
-      },
-      "multi_turn_tool": {
-        "status": "PASS",
-        "latency_ms": 1084.1,
-        "content_preview": "The status of your order TM-1042 is \"undelivered,\" and the order itself has been cancelled.",
-        "usage": {
-          "prompt_tokens": 128,
-          "completion_tokens": 25,
-          "total_tokens": 153
-        }
-      },
-      "structured_json_schema": {
-        "status": "PASS",
-        "latency_ms": 1119.9,
-        "parsed": {
-          "decision": "eligible"
+        "sse_streaming": {
+          "status": "PASS",
+          "latency_ms": 931.1,
+          "chunks": 2,
+          "content_preview": "1 2 3",
+          "usage": {
+            "prompt_tokens": 12,
+            "completion_tokens": 5,
+            "total_tokens": 17
+          }
         },
-        "usage": {
-          "prompt_tokens": 24,
-          "completion_tokens": 11,
-          "total_tokens": 35
+        "tool_calling": {
+          "status": "PASS",
+          "latency_ms": 466.8,
+          "tool_name": "get_order",
+          "parsed_args": {
+            "order_id": "TM-1042"
+          },
+          "usage": {
+            "prompt_tokens": 61,
+            "completion_tokens": 23,
+            "total_tokens": 84
+          }
+        },
+        "multi_turn_tool": {
+          "status": "PASS",
+          "latency_ms": 1252.2,
+          "content_preview": "The order TM-1042 has been cancelled, so it is marked as undelivered.",
+          "usage": {
+            "prompt_tokens": 128,
+            "completion_tokens": 21,
+            "total_tokens": 149
+          }
+        },
+        "structured_json_schema": {
+          "status": "PASS",
+          "latency_ms": 1002.0,
+          "parsed": {
+            "decision": "eligible"
+          },
+          "usage": {
+            "prompt_tokens": 24,
+            "completion_tokens": 11,
+            "total_tokens": 35
+          }
+        }
+      }
+    },
+    {
+      "model_id": "gemini-3-flash-preview",
+      "checks": {
+        "chat_completion": {
+          "status": "PASS",
+          "latency_ms": 802.1,
+          "content_preview": "OK",
+          "usage": {
+            "prompt_tokens": 16,
+            "completion_tokens": 1,
+            "total_tokens": 17
+          },
+          "finish_reason": "stop",
+          "request_id": "MCAsa5TuHL7fg8UPkd6E4Q0"
+        },
+        "sse_streaming": {
+          "status": "PASS",
+          "latency_ms": 956.8,
+          "chunks": 3,
+          "content_preview": "1 2 3",
+          "usage": {
+            "prompt_tokens": 12,
+            "completion_tokens": 5,
+            "total_tokens": 17
+          }
+        },
+        "tool_calling": {
+          "status": "PASS",
+          "latency_ms": 5217.1,
+          "tool_name": "get_order",
+          "parsed_args": {
+            "order_id": "TM-1042"
+          },
+          "usage": {
+            "prompt_tokens": 61,
+            "completion_tokens": 23,
+            "total_tokens": 84
+          }
+        },
+        "multi_turn_tool": {
+          "status": "PASS",
+          "latency_ms": 1160.0,
+          "content_preview": "The delivery status for order TM-1042 is **undelivered** because the order has been **cancelled**.",
+          "usage": {
+            "prompt_tokens": 128,
+            "completion_tokens": 25,
+            "total_tokens": 153
+          }
+        },
+        "structured_json_schema": {
+          "status": "PASS",
+          "latency_ms": 5326.4,
+          "parsed": {
+            "decision": "eligible"
+          },
+          "usage": {
+            "prompt_tokens": 24,
+            "completion_tokens": 5,
+            "total_tokens": 29
+          }
         }
       }
     }
-  },
-  "two_provider_status": "PENDING_SECOND_PROVIDER_KEY"
+  ],
+  "distinct_passing_models": [
+    "gemini-3.1-flash-lite",
+    "gemini-3-flash-preview"
+  ],
+  "independent_provider_redundancy": false,
+  "assignment_provider_requirement_met": false
 }

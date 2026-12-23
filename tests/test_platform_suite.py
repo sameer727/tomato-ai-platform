@@ -384,18 +384,22 @@ def test_mcp_top_spending_teams_ist_boundary(temp_db: TomatoDB):
 def test_live_startup_validation_rejects_missing_keys():
     from packages.contracts.config import Settings
 
-    s = Settings(provider_mode="live", openai_api_key="", anthropic_api_key="")
+    empty = dict(
+        openai_api_key="", anthropic_api_key="",
+        gemini_api_key="", groq_api_key="", cerebras_api_key="", freepi_api_key="",
+        allow_single_provider_live=False,
+    )
+    s = Settings(provider_mode="live", **empty)
     with pytest.raises(RuntimeError, match="PROVIDER_MODE=live startup rejected"):
         s.validate_startup()
 
-    s_one = Settings(provider_mode="live", openai_api_key="sk-test-only", anthropic_api_key="")
+    s_one = Settings(provider_mode="live", **{**empty, "openai_api_key": "sk-test-only"})
     with pytest.raises(RuntimeError, match="ANTHROPIC_API_KEY"):
         s_one.validate_startup()
 
     s_shared = Settings(
         provider_mode="live",
-        openai_api_key="sk-shared-key",
-        anthropic_api_key="sk-shared-key",
+        **{**empty, "openai_api_key": "sk-shared-key", "anthropic_api_key": "sk-shared-key"},
         openai_base_url="https://proxy.example/v1",
         anthropic_base_url="https://proxy.example",
     )

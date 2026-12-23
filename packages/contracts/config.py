@@ -57,6 +57,9 @@ class Settings(BaseModel):
     tomato_eval_hooks: bool = Field(
         default_factory=lambda: os.getenv("TOMATO_EVAL_HOOKS", "false").lower() in ("1", "true", "yes")
     )
+    allow_single_provider_live: bool = Field(
+        default_factory=lambda: os.getenv("ALLOW_SINGLE_PROVIDER_LIVE", "false").lower() in ("1", "true", "yes")
+    )
     public_base_url: str = Field(default_factory=lambda: os.getenv("PUBLIC_BASE_URL", "http://localhost:8080"))
     internal_gateway_url: str = Field(
         default_factory=lambda: os.getenv("INTERNAL_GATEWAY_URL", "http://localhost:8080/v1")
@@ -223,24 +226,46 @@ class Settings(BaseModel):
             catalog_models = load_catalog(self.model_catalog_path).models
         except Exception as exc:  # pragma: no cover - surfaced in readiness payload
             missing.append(f"MODEL_CATALOG_PATH ({exc.__class__.__name__})")
+        disc = self.provider_disclosure()
+        # In single-provider mode, independent redundancy is strictly False.
+        if len(configured) < 2:
+            disc = {**disc, "independent_provider_redundancy": False}
         live_entries = [m for m in catalog_models if m.mode == "live"]
+        available_models = [m for m in live_entries if m.provider in configured]
         live_providers = {m.provider for m in live_entries}
         for provider in configured:
             if provider not in live_providers:
                 missing.append(f"live catalog entry for {provider}")
         incomplete = [
             m.alias
-            for m in live_entries
-            if m.provider in configured and (not m.source_url or not m.effective_date)
+            for m in available_models
+            if not m.source_url or not m.effective_date
         ]
         if incomplete:
             missing.append(f"complete metadata for {', '.join(incomplete)}")
+        has_catalog_error = any(m.startswith("MODEL_CATALOG_PATH") or m.startswith("live catalog entry") or m.startswith("complete metadata") for m in missing)
+        configured_count = len(configured)
+        available_count = len(available_models)
+        indep_redundancy = bool(configured_count >= 2 and disc.get("independent_provider_redundancy"))
+        live_operational = bool(
+            configured_count >= 1
+            and available_count >= 1
+            and not has_catalog_error
+            and (configured_count >= 2 or self.allow_single_provider_live)
+        )
+        assignment_met = bool(configured_count >= 2 and available_count >= 2 and indep_redundancy and not has_catalog_error)
         return {
             "provider_mode": self.provider_mode,
             "configured_providers": self.configured_providers(),
+            "configured_provider_count": configured_count,
+            "available_model_count": available_count,
+            "allow_single_provider_live": self.allow_single_provider_live,
+            "live_operational": live_operational,
+            "independent_provider_redundancy": indep_redundancy,
+            "assignment_provider_requirement_met": assignment_met,
             "live_ready": len(missing) == 0,
             "missing_credentials": missing,
-            "disclosure": self.provider_disclosure(),
+            "disclosure": disc,
         }
 
     def validate_startup(self) -> list[str]:
@@ -248,20 +273,33 @@ class Settings(BaseModel):
 
         In ``PROVIDER_MODE=live``, missing credentials or catalog entries raise
         ``RuntimeError`` rather than silently downgrading to the simulator.
+        Single-provider live operation is permitted ONLY when
+        ``ALLOW_SINGLE_PROVIDER_LIVE=true`` is explicitly set.
         Returns a list of non-fatal warning strings (never containing secrets).
         """
         warnings: list[str] = []
         if self.provider_mode == "live":
             readiness = self.live_readiness()
-            if not readiness["live_ready"]:
-                missing = ", ".join(readiness["missing_credentials"])
+            if readiness["configured_provider_count"] == 0:
                 raise RuntimeError(
-                    f"PROVIDER_MODE=live startup rejected: missing or incomplete live configuration ({missing}). "
+                    "PROVIDER_MODE=live startup rejected: no provider API key is configured. "
                     "Never silently falling back to simulator mode."
                 )
-            if len(readiness["configured_providers"]) < 2:
+            if readiness["available_model_count"] == 0:
+                missing = ", ".join(readiness["missing_credentials"])
                 raise RuntimeError(
-                    "PROVIDER_MODE=live requires at least two configured providers for failover."
+                    f"PROVIDER_MODE=live startup rejected: no eligible live models in catalog ({missing})."
+                )
+            if readiness["configured_provider_count"] < 2:
+                if not self.allow_single_provider_live:
+                    missing = ", ".join(readiness["missing_credentials"])
+                    raise RuntimeError(
+                        f"PROVIDER_MODE=live startup rejected: fewer than 2 providers configured ({missing}). "
+                        "Set ALLOW_SINGLE_PROVIDER_LIVE=true explicitly for single-provider development mode."
+                    )
+                warnings.append(
+                    "ALLOW_SINGLE_PROVIDER_LIVE=true: running with 1 provider; "
+                    "independent_provider_redundancy=false, assignment_provider_requirement_met=false."
                 )
             disc = readiness["disclosure"]
             if disc.get("shared_upstream_account"):

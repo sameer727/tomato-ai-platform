@@ -297,3 +297,37 @@ def test_gemini_freepi_catalog_profile_and_truthful_identity():
     fp_model = next(m for m in live if m.provider == "freepi")
     payload = _build_openai_compat_payload(fp_model, messages=[{"role": "user", "content": "hi"}], max_tokens=64, stream=True)
     assert payload["max_tokens"] == 64 and payload["model"] == "deepseek-v4.1-flash" and payload["stream_options"] == {"include_usage": True}
+
+
+def test_gemini_only_single_provider_mode_readiness_indicators():
+    from packages.contracts.config import Settings, get_active_models, load_catalog
+
+    cat_path = str((ROOT / "config" / "models.gemini_only.json").resolve())
+    cat = load_catalog(cat_path)
+    assert len(cat.models) == 2
+    assert {m.provider for m in cat.models} == {"gemini"}
+    assert {m.upstream_id for m in cat.models} == {"gemini-3.1-flash-lite", "gemini-3-flash-preview"}
+
+    common = dict(
+        provider_mode="live", model_catalog_path=cat_path,
+        openai_api_key="", anthropic_api_key="", groq_api_key="", cerebras_api_key="", freepi_api_key="",
+        gemini_api_key="gem-test",
+    )
+
+    # Without ALLOW_SINGLE_PROVIDER_LIVE=true, startup must be rejected
+    s_strict = Settings(**common, allow_single_provider_live=False)
+    assert s_strict.live_readiness()["live_operational"] is False
+    with pytest.raises(RuntimeError, match="ALLOW_SINGLE_PROVIDER_LIVE"):
+        s_strict.validate_startup()
+
+    # With ALLOW_SINGLE_PROVIDER_LIVE=true, operational=True while redundancy & requirement_met stay strictly False
+    s_single = Settings(**common, allow_single_provider_live=True)
+    assert len(get_active_models(s_single)) == 2
+    lr = s_single.live_readiness()
+    assert lr["live_operational"] is True
+    assert lr["configured_provider_count"] == 1
+    assert lr["available_model_count"] == 2
+    assert lr["independent_provider_redundancy"] is False
+    assert lr["assignment_provider_requirement_met"] is False
+    warns = s_single.validate_startup()
+    assert any("ALLOW_SINGLE_PROVIDER_LIVE=true" in w for w in warns)

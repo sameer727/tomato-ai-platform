@@ -107,6 +107,9 @@ def seed_all(db: TomatoDB | None = None, reset_orders: bool = False) -> dict[str
     created_keys: dict[str, str] = {}
 
     with target.tx() as conn:
+        active_providers = settings.configured_providers() or ["openai", "anthropic"]
+        active_providers_json = json.dumps(active_providers)
+
         # 1. Seed 40 synthetic product teams
         for idx, name in enumerate(SYNTHETIC_TEAM_NAMES, start=1):
             team_id = f"team_{idx:02d}"
@@ -128,7 +131,7 @@ def seed_all(db: TomatoDB | None = None, reset_orders: bool = False) -> dict[str
                     settings.default_token_budget,
                     settings.default_budget_inr if idx <= 38 else 5000.0,
                     json.dumps(["gambling"] if slug == "support-bot" else []),
-                    json.dumps(["openai", "anthropic"]),
+                    active_providers_json,
                     settings.cache_similarity_threshold,
                     settings.cache_ttl_seconds,
                     now,
@@ -148,13 +151,14 @@ def seed_all(db: TomatoDB | None = None, reset_orders: bool = False) -> dict[str
                     INSERT OR IGNORE INTO route_policies
                         (id, team_id, route_name, revision, policy, provider_order_json,
                          prompt_slug, expected_output_tokens, is_active, created_at)
-                    VALUES (?, ?, ?, 1, ?, '["openai","anthropic"]', ?, 256, 1, ?)
+                    VALUES (?, ?, ?, 1, ?, ?, ?, 256, 1, ?)
                     """,
                     (
                         f"rp_{team_id}_{route_name}_v1",
                         team_id,
                         route_name,
                         policy,
+                        active_providers_json,
                         "support-triage" if route_name == "classification" else None,
                         now,
                     ),

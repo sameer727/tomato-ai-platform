@@ -76,6 +76,7 @@ services:
       SHADOW_SAMPLE_RATE: ${SHADOW_SAMPLE_RATE:-0.1}
       SHADOW_BUDGET_INR: ${SHADOW_BUDGET_INR:-25}
       MODEL_CATALOG_PATH: ${MODEL_CATALOG_PATH:-/app/config/models.json}
+      ALLOW_SINGLE_PROVIDER_LIVE: ${ALLOW_SINGLE_PROVIDER_LIVE:-false}
       USD_INR: ${USD_INR:-84.0}
       REQUEST_DEADLINE_MS: ${REQUEST_DEADLINE_MS:-45000}
       FIRST_EVENT_TIMEOUT_MS: ${FIRST_EVENT_TIMEOUT_MS:-8000}
@@ -113,6 +114,7 @@ services:
       CACHE_SIMILARITY_THRESHOLD: ${CACHE_SIMILARITY_THRESHOLD:-0.93}
       CACHE_TTL_SECONDS: ${CACHE_TTL_SECONDS:-900}
       MODEL_CATALOG_PATH: ${MODEL_CATALOG_PATH:-/app/config/models.json}
+      ALLOW_SINGLE_PROVIDER_LIVE: ${ALLOW_SINGLE_PROVIDER_LIVE:-false}
     depends_on:
       postgres:
         condition: service_healthy
@@ -151,6 +153,7 @@ services:
       <<: *db-env
       EVAL_GATEWAY_KEY: ${EVAL_GATEWAY_KEY:-}
       MODEL_CATALOG_PATH: ${MODEL_CATALOG_PATH:-/app/config/models.json}
+      ALLOW_SINGLE_PROVIDER_LIVE: ${ALLOW_SINGLE_PROVIDER_LIVE:-false}
     depends_on:
       postgres:
         condition: service_healthy
@@ -188,6 +191,7 @@ services:
       <<: *db-env
       SIMULATOR_BASE_URL: http://simulator:8005
       MODEL_CATALOG_PATH: ${MODEL_CATALOG_PATH:-/app/config/models.json}
+      ALLOW_SINGLE_PROVIDER_LIVE: ${ALLOW_SINGLE_PROVIDER_LIVE:-false}
     depends_on:
       postgres:
         condition: service_healthy

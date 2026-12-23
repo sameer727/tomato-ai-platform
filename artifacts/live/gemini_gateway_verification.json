@@ -1,0 +1,98 @@
+{
+  "timestamp_utc": "2026-12-23T19:27:03.251110+00:00",
+  "mode": "live_gemini_only",
+  "actual_billed_cost_inr": 0.0,
+  "independent_provider_redundancy": false,
+  "assignment_provider_requirement_met": false,
+  "checks": {
+    "health_ready": {
+      "status": "PASS",
+      "live_operational": true,
+      "configured_provider_count": 1,
+      "available_model_count": 2,
+      "independent_provider_redundancy": false,
+      "assignment_provider_requirement_met": false
+    },
+    "eval_providers": {
+      "status": "PASS",
+      "body": {
+        "providers": [
+          "gemini"
+        ]
+      }
+    },
+    "auth_401": {
+      "status": "PASS"
+    },
+    "unknown_model_chat": {
+      "status": "PASS",
+      "request_id": "req_fe34808178d04097",
+      "provider": "gemini",
+      "model_alias": "gemini-lite",
+      "content": "OK",
+      "usage": {
+        "prompt_tokens": 8,
+        "completion_tokens": 1,
+        "total_tokens": 9
+      }
+    },
+    "second_model_chat": {
+      "status": "PASS",
+      "request_id": "req_80cfa38d091b4519",
+      "model_alias": "gemini-flash",
+      "content": "OK",
+      "usage": {
+        "prompt_tokens": 8,
+        "completion_tokens": 1,
+        "total_tokens": 9
+      }
+    },
+    "sse_streaming": {
+      "status": "PASS",
+      "frame_count": 4,
+      "usage": {
+        "prompt_tokens": 9,
+        "completion_tokens": 7,
+        "total_tokens": 16
+      }
+    },
+    "tool_calling": {
+      "status": "PASS",
+      "tool_name": "get_order",
+      "args": {
+        "order_id": "TM-1042"
+      }
+    },
+    "json_schema": {
+      "status": "PASS",
+      "parsed": {
+        "decision": "eligible"
+      }
+    },
+    "pii_and_blocked_topic": {
+      "status": "PASS",
+      "pii_request_id": "req_ac9b4503fb7e4ec8",
+      "blocked_code": "topic_blocked"
+    },
+    "semantic_cache": {
+      "status": "PASS",
+      "first": "miss",
+      "second": "hit"
+    },
+    "rpm_and_zero_budget": {
+      "status": "PASS",
+      "rpm_code": "rpm_exceeded",
+      "budget_code": "budget_exceeded"
+    },
+    "traces_and_metrics": {
+      "status": "PASS",
+      "traces_found": 14,
+      "pii_trace_redactions": {
+        "PHONE": 2
+      },
+      "metrics_total_requests": 14,
+      "metrics_p50_ms": null,
+      "metrics_p95_ms": null
+    }
+  }
+}

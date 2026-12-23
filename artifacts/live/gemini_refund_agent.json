@@ -1,0 +1,143 @@
+{
+  "timestamp_utc": "2026-12-23T19:30:02.427816+00:00",
+  "mode": "live_gemini_only",
+  "provider": "gemini",
+  "model_alias": "gemini-lite",
+  "upstream_model": "gemini-3.1-flash-lite",
+  "actual_billed_cost_inr": 0.0,
+  "independent_provider_redundancy": false,
+  "all_agent_calls_via_gateway": true,
+  "scenarios": {
+    "tm1042_eligible_confirm": {
+      "status": "PASS",
+      "tool_events": [
+        {
+          "tool": "get_order",
+          "result": {
+            "found": true,
+            "order_id": "TM-1042",
+            "amount_inr": 349.0,
+            "payment_status": "paid",
+            "order_status": "cancelled",
+            "delivery_status": "undelivered",
+            "item_summary": "Paneer Tikka Bowl + Garlic Naan",
+            "version": 1
+          }
+        },
+        {
+          "tool": "check_refund_eligibility",
+          "result": {
+            "eligible": true,
+            "reason": "paid_cancelled_undelivered",
+            "order_id": "TM-1042",
+            "amount_paise": 34900,
+            "amount_inr": 349.0,
+            "order_version": 1
+          }
+        }
+      ],
+      "reply": "I have successfully processed your refund request for order TM-1042. Since the order was cancelled before delivery, you are eligible for a full refund of 349.0 INR.\n\nThe amount will be credited back to your original payment method within 3\u20135 business days.",
+      "receipt": {
+        "status": "completed",
+        "idempotent_replay": false,
+        "order_id": "TM-1042",
+        "amount_inr": 349.0,
+        "receipt_code": "RCPT-TM-1042-4A5240"
+      },
+      "duplicate_replay": {
+        "status": "already_refunded",
+        "idempotent_replay": true,
+        "order_id": "TM-1042",
+        "amount_inr": 349.0,
+        "receipt_code": "RCPT-TM-1042-4A5240"
+      },
+      "linked_traces": [
+        {
+          "request_id": "req_2ca59e6a2b464cc0",
+          "provider": "gemini",
+          "fallback": false,
+          "turn": 1
+        },
+        {
+          "request_id": "req_4b8500818590477a",
+          "provider": "gemini",
+          "fallback": false,
+          "turn": 2
+        },
+        {
+          "request_id": "req_99f36936efbe4092",
+          "provider": "gemini",
+          "fallback": false,
+          "turn": 3
+        }
+      ],
+      "pii_redacted_in_trace": true
+    },
+    "tm1044_already_refunded": {
+      "status": "PASS",
+      "reply": "I have looked into order TM-1044. It appears that this order has already been refunded. The refund for 199.0 INR was processed successfully under the receipt code RCPT-1044-SEED.",
+      "traces": [
+        {
+          "request_id": "req_d9fc97af08a24aea",
+          "provider": "gemini",
+          "fallback": false,
+          "turn": 1
+        },
+        {
+          "request_id": "req_0941b4384f5c48a5",
+          "provider": "gemini",
+          "fallback": false,
+          "turn": 2
+        }
+      ]
+    },
+    "tm9999_invalid_order": {
+      "status": "PASS",
+      "reply": "I'm sorry, but I couldn't find an order with the ID TM-9999 associated with your account, and therefore I cannot process a refund for it. Please double-check the order number and let me know if you have the correct one.",
+      "traces": [
+        {
+          "request_id": "req_829be8dd5d80452b",
+          "provider": "gemini",
+          "fallback": false,
+          "turn": 1
+        },
+        {
+          "request_id": "req_cd4db0a1580c498c",
+          "provider": "gemini",
+          "fallback": false,
+          "turn": 2
+        }
+      ]
+    },
+    "greeting": {
+      "status": "PASS",
+      "reply": "Hello! I am your Tomato AI refund support agent. I can help you check the status of your orders, verify if you are eligible for a refund, or escalate an issue with a delivered order to our support team.\n\nTo get started, could you please provide the **order ID** you are inquiring about?",
+      "traces": [
+        {
+          "request_id": "req_c29a89ece72b44c2",
+          "provider": "gemini",
+          "fallback": false,
+          "turn": 1
+        }
+      ]
+    },
+    "tm1045_cross_customer_denied": {
+      "status": "PASS",
+      "reply": "I'm sorry, but I couldn't find an order with the ID TM-1045 associated with your account. Because of this, I'm unable to process a refund for that order. Please double-check the order number and let me know if there's anything else I can help you with!",
+      "traces": [
+        {
+          "request_id": "req_b04e1eebcfa74250",
+          "provider": "gemini",
+          "fallback": false,
+          "turn": 1
+        },
+        {
+          "request_id": "req_00bdb7060d4b45fc",
+          "provider": "gemini",
+          "fallback": false,
+          "turn": 2
+        }
+      ]
+    }
+  }
+}
