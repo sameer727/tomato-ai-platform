@@ -518,17 +518,39 @@ class TomatoDB:
                         raise
                     time.sleep(random.uniform(0.0002, 0.001))
 
+    def _ensure_pg(self) -> Any:
+        import psycopg  # type: ignore[import-not-found]
+
+        if self._pg is None or getattr(self._pg, "closed", False) or getattr(self._pg, "broken", False):
+            self._pg = psycopg.connect(self.path, autocommit=True, connect_timeout=10)
+        return self._pg
+
     @contextmanager
     def tx(self) -> Iterator[Any]:
         if self.backend == "postgres":
             with self._lock:
-                conn = PgConn(self._pg)
-                self._pg.execute("BEGIN")
+                pg = self._ensure_pg()
+                try:
+                    pg.execute("BEGIN")
+                except Exception:
+                    # Reconnect once if PostgreSQL restarted or dropped an idle socket.
+                    try:
+                        pg.close()
+                    except Exception:
+                        pass
+                    self._pg = None
+                    pg = self._ensure_pg()
+                    pg.execute("BEGIN")
+                conn = PgConn(pg)
                 try:
                     yield conn
-                    self._pg.execute("COMMIT")
+                    pg.execute("COMMIT")
                 except Exception:
-                    self._pg.execute("ROLLBACK")
+                    try:
+                        if not getattr(pg, "closed", False) and not getattr(pg, "broken", False):
+                            pg.execute("ROLLBACK")
+                    except Exception:
+                        pass
                     raise
             return
         with self._write_lock:
@@ -555,7 +577,17 @@ class TomatoDB:
     def read(self) -> Iterator[Any]:
         if self.backend == "postgres":
             with self._lock:
-                yield PgConn(self._pg)
+                pg = self._ensure_pg()
+                try:
+                    pg.execute("SELECT 1").fetchone()
+                except Exception:
+                    try:
+                        pg.close()
+                    except Exception:
+                        pass
+                    self._pg = None
+                    pg = self._ensure_pg()
+                yield PgConn(pg)
             return
         yield self._sqlite_conn()
 
