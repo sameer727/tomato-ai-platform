@@ -1,6 +1,6 @@
 {
   "run": {
-    "id": "eval_0f9c6fd19e",
+    "id": "eval_cae10942eb",
     "team_id": "team_01",
     "dataset_id": "ds_support_triage_v1",
     "prompt_slug": "support-triage",
@@ -14,8 +14,8 @@
     "completed_cases": 80,
     "estimated_cost_inr": 3.2,
     "error_message": null,
-    "created_at": "2026-12-23T16:18:21.225718+00:00",
-    "updated_at": "2026-12-23T16:18:22.960083+00:00"
+    "created_at": "2026-12-23T18:28:14.431401+00:00",
+    "updated_at": "2026-12-23T18:28:17.019301+00:00"
   },
   "cells": [
     {
@@ -25,8 +25,8 @@
       "total": 20,
       "accuracy": 0.75,
       "failures": 0,
-      "p50_ms": 12.4,
-      "p95_ms": 34.6,
+      "p50_ms": 20.9,
+      "p95_ms": 44.7,
       "total_tokens": 1054,
       "total_cost_inr": 0.2465,
       "cost_per_correct_inr": 0.0164
@@ -38,8 +38,8 @@
       "total": 20,
       "accuracy": 0.8,
       "failures": 0,
-      "p50_ms": 10.8,
-      "p95_ms": 18.9,
+      "p50_ms": 20.1,
+      "p95_ms": 26.2,
       "total_tokens": 1054,
       "total_cost_inr": 0.1972,
       "cost_per_correct_inr": 0.0123
@@ -51,8 +51,8 @@
       "total": 20,
       "accuracy": 0.85,
       "failures": 0,
-      "p50_ms": 10.5,
-      "p95_ms": 19.3,
+      "p50_ms": 19.8,
+      "p95_ms": 25.8,
       "total_tokens": 1954,
       "total_cost_inr": 0.4355,
       "cost_per_correct_inr": 0.0256
@@ -64,8 +64,8 @@
       "total": 20,
       "accuracy": 0.85,
       "failures": 0,
-      "p50_ms": 9.8,
-      "p95_ms": 17.2,
+      "p50_ms": 20.0,
+      "p95_ms": 23.5,
       "total_tokens": 1954,
       "total_cost_inr": 0.3484,
       "cost_per_correct_inr": 0.0205

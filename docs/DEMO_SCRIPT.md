@@ -31,11 +31,31 @@ The trace is **offered non-blockingly** via `AsyncTracePipeline.offer()` (`put_n
 
 ### 4. What breaks first at 10× traffic?
 
-Current measured bottleneck at 50 streams is **single-writer local SQLite contention** on budget reservations/settlements and the 4-worker Python event-loop admission CPU, not provider throughput. At 10× (500 concurrent streams), expect SQLite write-lock waits and CPU queues to dominate first; upstream 429s/pool limits would appear only after local capacity is addressed. Evidence: local benchmark p50 ~15.5 ms/p95 ~38–44 ms at 50 streams, with tail driven by SQLite writes; optimizations already batched trace writes, shortened lock retries, removed an admission thread round trip, and cached the catalog. Remediation for higher load: run the implemented Compose path with PostgreSQL (row-level atomic budget updates), Redis Lua shared RPM, Redis Streams trace workers, multiple gateway replicas and a separate read/reporting path; scale stateless gateways/workers independently and bound DB/pool concurrency. This is a projection until Docker/Postgres can be executed and measured.
+Current measured bottleneck at 50 streams is **single-writer local SQLite contention** on budget reservations/settlements and the 4-worker Python cross-process WAL file lock (uncontended admission work is only ~0.37 ms/request: `auth+route` 0.10 ms, validation/guardrails 0.05 ms, `reserve_attempt` 0.21 ms). At 10× (500 concurrent streams), expect SQLite write-lock waits and retry sleeps to dominate first; upstream 429s/pool limits would appear only after local capacity is addressed. Remediation for higher load: run the implemented Compose path with PostgreSQL (row-level atomic budget updates — verified in CI against `pgvector/pgvector:pg16`), Redis Lua shared RPM (verified in CI against `redis:7-alpine`), Redis Streams trace workers, multiple gateway replicas, and a separate read/reporting path.
+
+### 5. How is concurrent budget overspending prevented?
+
+`services/gateway/accounting.py::reserve_attempt`. Before dispatching any upstream call, the gateway runs an **atomic conditional `UPDATE`** inside a database transaction (`db.tx()`):
+
+```sql
+UPDATE budget_periods
+SET held_inr = held_inr + ?, held_tokens = held_tokens + ?
+WHERE team_id = ? AND period = ?
+  AND budget_inr > 0
+  AND spent_inr + held_inr + ? <= budget_inr + 1e-12
+  AND token_budget > 0
+  AND spent_tokens + held_tokens + ? <= token_budget
+```
+
+If `rowcount == 0`, the reservation is rejected with HTTP 429 (`budget_exceeded` or `token_budget_exceeded`) before any provider call is made. On SQLite, `BEGIN IMMEDIATE` serializes writers; on PostgreSQL, row-level locking on `(team_id, period)` serializes concurrent workers across replicas. The DB lock is released immediately after commit — never held across provider network I/O. After the call completes, `settle_attempt` idempotently converts the hold to actual spend in `usage_ledger` (or `release_attempt` releases it on pre-dispatch failure). Verified by `test_concurrent_budget_reservation_race` (₹1 cap / 20 concurrent threads / ₹0.60 holds → exactly 1 admitted).
+
+### 6. How does asynchronous trace delivery recover from failures?
+
+`services/gateway/telemetry.py` and `services/trace_worker/`. On the hot path, `AsyncTracePipeline.offer()` uses non-blocking `put_nowait()` into a bounded queue (`TRACE_BUFFER_SIZE=10000`). In local SQLite mode, `persist_batch()` retries transient lock contention with jittered backoff for up to 15 s and uses `INSERT OR IGNORE` keyed by `request_id`/`attempt_id` so retries are idempotent. In Compose/Redis mode (`REDIS_BACKEND=redis`), batches are pushed via pipelined `XADD` to Redis Streams (`tomato:traces`). If Redis publish fails, the batch is retained in `_retry_buf` (bounded to `maxsize`) for the next flush cycle while `publish_failures` increments without failing chat requests. The standalone `trace_worker` consumes with `XREADGROUP`, acknowledges with `XACK`, reclaims stalled deliveries with `XAUTOCLAIM`, and routes poison messages to a DLQ.
 
 ## Known limitations to state honestly
 
 - All live-provider results are **pending**: `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` are not configured. Simulator results do not prove live provider behavior.
-- Docker/Compose/PostgreSQL+pgvector/Redis runtime is **not executed** here (Docker unavailable); local evidence uses SQLite + in-memory RPM + direct trace persistence.
-- The CI/live/GitHub deployment steps are prepared but not published; repository creation/visibility/creation-date compliance remains blocked without explicit publication authorization and the assignment unlock timestamp.
+- Local Docker Engine is unavailable on this workstation, so full 11-service Compose startup and external HTTPS deployment are unverified. However, PostgreSQL (`pgvector/pgvector:pg16`) and Redis (`redis:7-alpine`) integration **passed in GitHub Actions CI** (run `51405144796`).
+- Public GitHub repository is published at https://github.com/sameer727/tomato-ai-platform (`createdAt: 2026-12-23T17:46:05Z`). The assignment unlock timestamp is not stored locally, so manual comparison against the brief's unlock time is required.
 - Lexical topic matching and pattern-based PII detection have documented recall/precision limits; no claim of semantic classification is made.

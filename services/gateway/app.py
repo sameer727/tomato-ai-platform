@@ -703,7 +703,8 @@ def create_gateway_app() -> FastAPI:
                         continue
 
                     try:
-                        res_info = reserve_attempt(
+                        res_info = await run_blocking(
+                            reserve_attempt,
                             db,
                             request_id=request_id,
                             team_id=str(team_row["id"]),
@@ -941,7 +942,8 @@ def create_gateway_app() -> FastAPI:
                 for retry_idx in range(2):
                     if real_attempts_made >= 3:
                         break
-                    res_info = reserve_attempt(
+                    res_info = await run_blocking(
+                        reserve_attempt,
                         db,
                         request_id=request_id,
                         team_id=str(team_row["id"]),
@@ -1042,7 +1044,8 @@ def create_gateway_app() -> FastAPI:
                                 {"role": "user", "content": f"Validation error at {err_path}. Candidate:\n{safe_candidate}\nSchema:\n{json.dumps(req.response_format)}"},
                             ]
                             repair_est = estimate_prompt_tokens(repair_prompt)
-                            rep_res = reserve_attempt(
+                            rep_res = await run_blocking(
+                                reserve_attempt,
                                 db,
                                 request_id=request_id,
                                 team_id=str(team_row["id"]),

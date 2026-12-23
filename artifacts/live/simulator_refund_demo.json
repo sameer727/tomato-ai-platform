@@ -1,6 +1,6 @@
 {
   "mode": "simulator",
-  "session_id": "sess_a54cca75b094",
+  "session_id": "sess_7c7ae036554a",
   "cache_proof": {
     "seed_cache_header": "miss",
     "paraphrase_cache_header": "hit",
@@ -13,19 +13,19 @@
   },
   "refund_turn_traces": [
     {
-      "request_id": "req_a3b370ad74834656",
+      "request_id": "req_9ff195ed28524042",
       "provider": "anthropic",
       "fallback": true,
       "turn": 1
     },
     {
-      "request_id": "req_b9f8425967cd4fc1",
+      "request_id": "req_d773c4b4c71848ec",
       "provider": "openai",
       "fallback": false,
       "turn": 2
     },
     {
-      "request_id": "req_5bc01e449c6b4358",
+      "request_id": "req_e4afa33c6299451b",
       "provider": "openai",
       "fallback": false,
       "turn": 3
@@ -36,13 +36,13 @@
     "idempotent_replay": false,
     "order_id": "TM-1042",
     "amount_inr": 349.0,
-    "receipt_code": "RCPT-TM-1042-A61D6A"
+    "receipt_code": "RCPT-TM-1042-904223"
   },
   "confirm_replay": {
     "status": "already_refunded",
     "idempotent_replay": true,
     "order_id": "TM-1042",
     "amount_inr": 349.0,
-    "receipt_code": "RCPT-TM-1042-A61D6A"
+    "receipt_code": "RCPT-TM-1042-904223"
   }
 }

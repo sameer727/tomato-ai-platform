@@ -200,5 +200,44 @@ Feature-specific evidence already in automated suites:
 - **A/B**: deterministic allocation checked across 20 sessions (consistent, split 11 B / 9 A), admin metrics endpoint queried and saved in `artifacts/evidence/ab_admin_metrics.json` / `ab_allocation.json`.
 - **Hindi + English PII**: sanitizer evidence saved in `artifacts/evidence/hindi_pii.json` (Devanagari phone, international phone, email, Aadhaar, PAN redacted; order ID preserved; blocked topic detected).
 - **Latest 50-stream benchmark (post-change, TRACE_FLUSH_INTERVAL_MS=2000, TRACE_BATCH_SIZE=1000)**: run 1 PASS p50 19.96 / p95 **40.76** / p99 104.09 ms, 34.01 rps; run 2 PASS p50 21.40 / p95 **45.56** / p99 75.62 ms, 33.97 rps; run 3 MISS p50 22.84 / p95 57.86 / p99 94.73 ms, 32.62 rps; all 1500/1500 streams completed with 0 errors and 500/500 traces each; full-stream p95 38.69/43.05/40.79 ms (all <50 ms). Raw files in `artifacts/load/latest_post_change/`. Baseline clean-SQLite 3/3 PASS remains in `artifacts/load/baseline_sqlite/`.
-- **CI**: `.github/workflows/ci.yml` now includes `postgres-redis-integration` with pgvector/pgvector:pg16 and redis:7-alpine services; not executed locally because Docker and remote publication are blocked; integration tests are `tests/test_postgres_redis_integration.py`.
-- **Live providers / Docker / deployment**: still **BLOCKED** — no API keys, no Docker, no deployment host; public GitHub repo exists but remains empty because the OAuth token lacks `workflow` scope for `.github/workflows/ci.yml`.
+- **CI**: `.github/workflows/ci.yml` includes `postgres-redis-integration` with `pgvector/pgvector:pg16` and `redis:7-alpine` services; executed on GitHub Actions.
+- **Live providers / deployment**: still **BLOCKED** — no API keys (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`), no local Docker Engine, and no external hosting environment/TLS configured.
+
+## 12. Final submission completion addendum (publication, CI, profiling & 5-run benchmark)
+
+- **GitHub publication resolved**: pushed to https://github.com/sameer727/tomato-ai-platform (`PUBLIC`, `createdAt: 2026-12-23T17:46:05Z`, `main` synced with `origin/main`). Tracked-file and git-history secret scan found zero `.env`, `.pem`, `.key`, or credential strings.
+- **GitHub Actions CI PASSED (run `51405144796`)**:
+  - `frontend-build` (Node 22, `npm ci && npm run build`): **PASS** (16s)
+  - `backend-tests` (Python 3.12, `pytest -v`): **PASS** — `79 passed, 12 skipped` (10.58s)
+  - `postgres-redis-integration` (`pgvector/pgvector:pg16` + `redis:7-alpine`): **PASS** — `ops migrate`, `ops seed`, `ops check-ready` (`postgres ok, ping_ms=0.44`; `redis ok`), `tests/test_postgres_redis_integration.py` **`2 passed`** (0.29s)
+  - Combined unique tests across local + CI: **81 passed, 0 failed, 10 skipped** (all 10 skipped are `tests/test_live_providers.py`).
+- **Event-loop blocking fix (Phase 6)**: commit `27d2269` introduced synchronous `reserve_attempt()` calls directly on the asyncio event loop at 3 call sites in `services/gateway/app.py` (streaming, non-streaming, and schema-repair paths). All 3 call sites now run via `await run_blocking(reserve_attempt, ...)` on the dedicated single-threaded `_db_executor`, preventing SQLite `BEGIN IMMEDIATE` lock waits from stalling other concurrent SSE streams on the same worker.
+- **Per-stage micro-profile (single worker, uncontended SQLite)**:
+  - `auth+route`: `0.100 ms/call`
+  - `json+pydantic`: `0.013 ms/call`
+  - `blocked_topics`: `0.020 ms/call`
+  - `sanitize_messages`: `0.019 ms/call`
+  - `reserve_attempt`: `0.214 ms/call`
+  - Total uncontended admission work: **`0.366 ms`**. Multi-worker tail latency under 50 concurrent streams is therefore dominated by cross-process SQLite `BEGIN IMMEDIATE` write-lock contention and Windows timer-tick sleep granularity (`~1–15 ms` per retry sleep).
+- **Post-fix 5 independent benchmark repetitions (`artifacts/load/final_5runs/run{1..5}.json`, 50 concurrent streams × 500 requests each, warm-up separated, simulator delay 80 ms, none discarded)**:
+
+| Run | Completed / attempted | Errors | Throughput | First-content p50 / p95 / p99 | Full-stream p50 / p95 / p99 | Traces | Verdict |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| 1 | 492 / 500 | 8 (`ReadTimeout`, client-side) | 10.86 req/s | 23.02 / 102.99 / 158.26 ms | 20.97 / 71.19 / 113.33 ms | 496/500 | MISS |
+| 2 | 500 / 500 | 0 | 34.86 req/s | 20.68 / **48.66** / 77.69 ms | 19.34 / **43.70** / 75.23 ms | 500/500 | **PASS** |
+| 3 | 500 / 500 | 0 | 34.16 req/s | 22.92 / 59.99 / 83.64 ms | 21.23 / 55.65 / 79.43 ms | 500/500 | MISS |
+| 4 | 500 / 500 | 0 | 34.57 req/s | 22.69 / 64.03 / 87.71 ms | 20.95 / **45.84** / 75.87 ms | 500/500 | MISS |
+| 5 | 500 / 500 | 0 | 62.98 req/s | 11.03 / **47.58** / 76.19 ms | 10.32 / **46.29** / 75.50 ms | 500/500 | **PASS** |
+
+  - Note: earlier clean-SQLite 3-run baseline (`artifacts/load/baseline_sqlite/`, p95 37.54–44.28 ms, 3/3 PASS) remains preserved separately. On the post-fix 5-run batch against the same accumulating SQLite WAL file, 2/5 runs passed `< 50 ms` and 3/5 missed — reported transparently without discarding Run 1 or altering measurement definitions.
+- **Post-fix regression executed**:
+  - `.venv/Scripts/python.exe -m pytest -v`: **`79 passed, 12 skipped`** (20.21s)
+  - `.venv/Scripts/python.exe scripts/fix_encoding.py`: `files repaired: 0 / residual: 0`
+  - `.venv/Scripts/python.exe scripts/evaluator_smoke.py http://127.0.0.1:8080`: **`Public contract smoke checks passed for openai, anthropic`**
+  - `.venv/Scripts/python.exe -m scripts.ops reset-orders && .venv/Scripts/python.exe scripts/e2e_verify.py`: **`E2E_VERIFICATION_OK`** (cache hit/slot misses, 2×2 eval 15/16/17/17 out of 20, TM-1042 chaos refund `RCPT-TM-1042-904223`)
+  - `cd apps/admin && npm run build`: **PASS** (0 TS errors, 5.04s)
+  - `cd apps/admin && node scripts/verify-ui.mjs`: **PASS** (`54/54` overflow, `54/54` motion, `17` animated WebPs, `6/6` hero checks, `0` console errors, `0` server failures, `0` mojibake, `manualToggleCount: 0`)
+- **Remaining genuine external blockers**:
+  1. `OPENAI_API_KEY` and `ANTHROPIC_API_KEY` are empty/unset → live provider tests (`tests/test_live_providers.py`, 10 tests) remain skipped.
+  2. External HTTPS deployment hosting account/URL/TLS secrets are not configured (and Docker Engine is not installed locally; Compose/Postgres/Redis runtime is verified via GitHub Actions CI instead).
+  3. Assignment unlock timestamp is not present in the workspace to compare against repository `createdAt` (`2026-12-23T17:46:05Z`).
