@@ -181,7 +181,8 @@ services:
 
   ops:
     build: .
-    command: ["python", "-m", "scripts.ops", "check-ready"]
+    entrypoint: ["python", "-m", "scripts.ops"]
+    command: ["check-ready"]
     env_file:
       - .env
     environment:
