@@ -20,7 +20,9 @@ import { api, onAuthFailure, setToken } from "./lib/api";
 import type { ApiKey, EvalRun, Meta, Metrics, Prompt, Team, TraceDetail, TraceRow } from "./lib/types";
 import { CommandPalette, type PaletteItem } from "./components/palette";
 import { Drawer, Status } from "./components/ui";
-import { Mascot } from "./mascots";
+import { legacyArt } from "./mascots";
+import { LoginTomato } from "./components/TomatoScenes";
+import { TomatoMotionToggle as MotionToggle } from "./components/AnimatedTomato";
 import Overview from "./pages/Overview";
 import Playground from "./pages/Playground";
 import Analytics from "./pages/Analytics";
@@ -86,6 +88,7 @@ const TEAM_KEY = "tomato_team";
 export default function App() {
   const [token, setTokenState] = useState(() => localStorage.getItem("tomato_admin_token") || "");
   const [password, setPassword] = useState("");
+  const [passwordFocused, setPasswordFocused] = useState(false);
   const [loginErr, setLoginErr] = useState("");
   const [page, setPage] = useState<PageId>(() => {
     const stored = localStorage.getItem(PAGE_KEY) as PageId | null;
@@ -299,50 +302,59 @@ export default function App() {
     return (
       <div className="login">
         <section className="login__poster">
-          <div style={{ position: "relative", zIndex: 2 }}>
+          <div className="login__copy">
             <div className="badge badge--dark">Tomato AI · Internal console</div>
-            <h1 style={{ color: "#fff", fontSize: 46, marginTop: 18, maxWidth: 420, lineHeight: 0.98 }}>
+            <h1 className="login__title">
               One gateway.
               <br />
               Every model.
             </h1>
-            <p style={{ marginTop: 14, maxWidth: 380, color: "rgba(255,255,255,0.9)", fontSize: 14 }}>
+            <p className="login__subtitle">
               Routing, budgets, caching, guardrails, evals and a refund agent — operated from one place.
             </p>
           </div>
-          <Mascot name="hero" floating style={{ position: "absolute", right: -10, bottom: -30, height: "78%", width: "auto" }} />
-          <div style={{ position: "relative", zIndex: 2 }} className="row">
+          <div className="login__art" data-login-art>
+            <LoginTomato passwordFocused={passwordFocused} fallback={legacyArt("login")} />
+          </div>
+          <div className="login__badges row">
             <span className="badge badge--dark">₹ budgets</span>
             <span className="badge badge--dark">PII safe</span>
             <span className="badge badge--dark">Async traces</span>
           </div>
         </section>
         <section className="login__form">
-          <form className="login__card" onSubmit={handleLogin}>
-            <div className="row">
-              <div className="rail__brand" aria-hidden style={{ marginBottom: 0 }}>T</div>
-              <div>
-                <h2>Tomato AI</h2>
-                <p className="card__hint">Gateway control plane</p>
-              </div>
+          <div className="login__panel">
+            <div className="row" style={{ justifyContent: "flex-end" }}>
+              <MotionToggle className="btn btn--sm motion-toggle" />
             </div>
-            {loginErr && <div className="alert alert--err" role="alert">{loginErr}</div>}
-            <label className="card__label" htmlFor="admin-password">Admin password</label>
-            <input
-              id="admin-password"
-              className="input"
-              type="password"
-              autoComplete="current-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-            />
-            <button className="btn btn--primary" type="submit">Sign in to console</button>
-            <p className="card__hint">
-              Environment:{" "}
-              {meta ? (meta.provider_mode === "live" ? "Live providers" : "Simulated upstreams") : "loading…"}
-            </p>
-          </form>
+            <form className="login__card" onSubmit={handleLogin}>
+              <div className="row">
+                <div className="rail__brand" aria-hidden style={{ marginBottom: 0 }}>T</div>
+                <div>
+                  <h2>Tomato AI</h2>
+                  <p className="card__hint">Gateway control plane</p>
+                </div>
+              </div>
+              {loginErr && <div className="alert alert--err" role="alert">{loginErr}</div>}
+              <label className="card__label" htmlFor="admin-password">Admin password</label>
+              <input
+                id="admin-password"
+                className="input"
+                type="password"
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                onFocus={() => setPasswordFocused(true)}
+                onBlur={() => setPasswordFocused(false)}
+                required
+              />
+              <button className="btn btn--primary" type="submit">Sign in to console</button>
+              <p className="card__hint">
+                Environment:{" "}
+                {meta ? (meta.provider_mode === "live" ? "Live providers" : "Simulated upstreams") : "loading…"}
+              </p>
+            </form>
+          </div>
         </section>
       </div>
     );
@@ -392,6 +404,7 @@ export default function App() {
             <span className="kbd">Ctrl K</span>
           </div>
           <div className="topbar__right">
+            <MotionToggle className="btn btn--sm motion-toggle" />
             <Status tone={meta?.provider_mode === "live" ? "ok" : "warn"}>
               {meta?.provider_mode === "live" ? "Live" : "Simulator"}
             </Status>

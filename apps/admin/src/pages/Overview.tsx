@@ -1,7 +1,8 @@
 import { useMemo } from "react";
 import { Activity, ArrowRight, Database, Gauge, Wallet } from "lucide-react";
 import type { DataBundle } from "../App";
-import { Mascot } from "../mascots";
+import { AnimatedTomato } from "../components/AnimatedTomato";
+import { legacyArt } from "../mascots";
 import { Empty, Skeleton, Status } from "../components/ui";
 import { money, count, ms, pct, relative } from "../lib/format";
 import { LineChart } from "../components/charts";
@@ -83,7 +84,10 @@ export default function Overview({ data, selectedTeam }: { data: DataBundle; sel
         >
           <div className="kpi__head">
             <span className="card__label">Settled spend</span>
-            <span className="kpi__icon" style={{ background: "#fff4e0", color: "#b07000" }}><Wallet size={17} /></span>
+            <div className="row" style={{ gap: 10, flexWrap: "nowrap", alignItems: "center" }}>
+              <span className="kpi__icon" style={{ background: "#fff4e0", color: "#b07000" }}><Wallet size={17} /></span>
+              <AnimatedTomato action="budget" size={42} className="kpi__mascot" fallback={legacyArt("budget")} />
+            </div>
           </div>
           <div className="kpi__value">{money(metrics?.total_spend_inr ?? 0, true)}</div>
           <div className="progress" aria-hidden>
@@ -196,7 +200,7 @@ export default function Overview({ data, selectedTeam }: { data: DataBundle; sel
         <button className="module" onClick={() => navigate("analytics")}>
           <div className="module__top">
             <span className="module__title">Semantic cache</span>
-            <Mascot name="cache" className="module__art" size={46} />
+            <AnimatedTomato action="cache" className="module__art" size={88} fallback={legacyArt("cache")} />
           </div>
           <div className="module__value">{hitRate != null ? pct(hitRate) : "—"}</div>
           <div className="module__foot">{count(metrics?.cache_hits ?? 0)} hits · {count(metrics?.cache_misses ?? 0)} misses</div>
@@ -205,7 +209,7 @@ export default function Overview({ data, selectedTeam }: { data: DataBundle; sel
         <button className="module" onClick={() => navigate("traces")}>
           <div className="module__top">
             <span className="module__title">Guardrails</span>
-            <Mascot name="security" className="module__art" size={46} />
+            <AnimatedTomato action="guardrails" className="module__art" size={88} fallback={legacyArt("guardrails")} />
           </div>
           <div className="module__value">{redactions}</div>
           <div className="module__foot">PII spans redacted across loaded traces</div>
@@ -214,7 +218,7 @@ export default function Overview({ data, selectedTeam }: { data: DataBundle; sel
         <button className="module" onClick={() => navigate("evals")}>
           <div className="module__top">
             <span className="module__title">Evaluations</span>
-            <Mascot name="evaluation" className="module__art" size={46} />
+            <AnimatedTomato action="evals" className="module__art" size={88} fallback={legacyArt("evals")} />
           </div>
           <div className="module__value module__value--sm mono">
             {latestEval ? latestEval.id.slice(0, 14) : "No runs"}
@@ -229,7 +233,7 @@ export default function Overview({ data, selectedTeam }: { data: DataBundle; sel
         <button className="module" onClick={() => navigate("prompts")}>
           <div className="module__top">
             <span className="module__title">Prompt registry</span>
-            <Mascot name="prompt" className="module__art" size={46} />
+            <AnimatedTomato action="prompts" className="module__art" size={88} fallback={legacyArt("prompts")} />
           </div>
           <div className="module__value">{prompts.length}</div>
           <div className="module__foot">
@@ -240,7 +244,7 @@ export default function Overview({ data, selectedTeam }: { data: DataBundle; sel
         <button className="module" onClick={() => navigate("refund")}>
           <div className="module__top">
             <span className="module__title">Refund agent</span>
-            <Mascot name="refund" className="module__art" size={46} />
+            <AnimatedTomato action="refund" className="module__art" size={88} fallback={legacyArt("refund")} />
           </div>
           <div className="module__value module__value--sm">Tool loop</div>
           <div className="module__foot">Server-authorized, idempotent refunds over the gateway</div>
@@ -249,7 +253,7 @@ export default function Overview({ data, selectedTeam }: { data: DataBundle; sel
         <button className="module" onClick={() => navigate("routing")}>
           <div className="module__top">
             <span className="module__title">Routing</span>
-            <Mascot name="routing" className="module__art" size={46} />
+            <AnimatedTomato action="routing" className="module__art" size={88} fallback={legacyArt("routing")} />
           </div>
           <div className="module__value module__value--sm">{team?.default_policy ?? "—"}</div>
           <div className="module__foot">Fallback rate {pct(metrics?.fallback_rate ?? 0)}</div>
@@ -258,7 +262,7 @@ export default function Overview({ data, selectedTeam }: { data: DataBundle; sel
         <button className="module" onClick={() => navigate("teams")}>
           <div className="module__top">
             <span className="module__title">Teams &amp; keys</span>
-            <Mascot name="budget" className="module__art" size={46} />
+            <AnimatedTomato action="teams" className="module__art" size={88} fallback={legacyArt("teams")} />
           </div>
           <div className="module__value">{teams.length}</div>
           <div className="module__foot">{teams.reduce((a, t) => a + t.active_keys, 0)} active keys</div>
@@ -267,7 +271,7 @@ export default function Overview({ data, selectedTeam }: { data: DataBundle; sel
         <button className="module" onClick={() => navigate("playground")}>
           <div className="module__top">
             <span className="module__title">Gateway playground</span>
-            <Mascot name="gateway" className="module__art" size={46} />
+            <AnimatedTomato action="playground" className="module__art" size={88} fallback={legacyArt("playground")} />
           </div>
           <div className="module__value module__value--sm">OpenAI-compatible</div>
           <div className="module__foot">Streaming, tools and schema repair through the same controls</div>
@@ -277,7 +281,10 @@ export default function Overview({ data, selectedTeam }: { data: DataBundle; sel
       <div className="dash-grid">
         <div className="card">
           <div className="card__head">
-            <span className="card__label">Recent activity</span>
+            <div className="row" style={{ gap: 10 }}>
+              <AnimatedTomato action="traces" size={68} fallback={legacyArt("traces")} />
+              <span className="card__label">Recent activity</span>
+            </div>
             <button className="btn btn--ghost btn--sm" onClick={() => navigate("traces")}>
               All traces <ArrowRight size={13} />
             </button>

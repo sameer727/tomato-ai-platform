@@ -1,6 +1,6 @@
 {
   "base": "http://127.0.0.1:8080",
-  "generatedAt": "2026-12-23T13:47:37.184Z",
+  "generatedAt": "2026-12-23T14:59:17.214Z",
   "pages": [
     {
       "id": "overview",
@@ -493,132 +493,962 @@
   "heroChecks": [
     {
       "viewportWidth": 360,
-      "path": "/tomato-hero-3d.png",
-      "width": 1122,
-      "height": 1402,
-      "displayWidth": 200,
-      "displayHeight": 250,
-      "sha256": "a3f6845377243fdbe32570265e03a232924097b0902fbf01e1f53e3393caf975",
+      "path": "/tomato-motion/gateway.webp",
+      "width": 816,
+      "height": 704,
+      "displayWidth": 310,
+      "displayHeight": 267,
+      "playback": "playing",
+      "sha256": "bdb0ac60bb3f0ecb0e38ccd683374e9ab403a6a548b033d19e04bd4782af8f61",
       "ok": true
     },
     {
       "viewportWidth": 390,
-      "path": "/tomato-hero-3d.png",
-      "width": 1122,
-      "height": 1402,
-      "displayWidth": 200,
-      "displayHeight": 250,
-      "sha256": "a3f6845377243fdbe32570265e03a232924097b0902fbf01e1f53e3393caf975",
+      "path": "/tomato-motion/gateway.webp",
+      "width": 816,
+      "height": 704,
+      "displayWidth": 340,
+      "displayHeight": 293,
+      "playback": "playing",
+      "sha256": "bdb0ac60bb3f0ecb0e38ccd683374e9ab403a6a548b033d19e04bd4782af8f61",
       "ok": true
     },
     {
       "viewportWidth": 768,
-      "path": "/tomato-hero-3d.png",
-      "width": 1122,
-      "height": 1402,
-      "displayWidth": 256,
-      "displayHeight": 320,
-      "sha256": "a3f6845377243fdbe32570265e03a232924097b0902fbf01e1f53e3393caf975",
+      "path": "/tomato-motion/gateway.webp",
+      "width": 816,
+      "height": 704,
+      "displayWidth": 460,
+      "displayHeight": 397,
+      "playback": "playing",
+      "sha256": "bdb0ac60bb3f0ecb0e38ccd683374e9ab403a6a548b033d19e04bd4782af8f61",
       "ok": true
     },
     {
       "viewportWidth": 1024,
-      "path": "/tomato-hero-3d.png",
-      "width": 1122,
-      "height": 1402,
-      "displayWidth": 336,
-      "displayHeight": 420,
-      "sha256": "a3f6845377243fdbe32570265e03a232924097b0902fbf01e1f53e3393caf975",
+      "path": "/tomato-motion/gateway.webp",
+      "width": 816,
+      "height": 704,
+      "displayWidth": 396,
+      "displayHeight": 342,
+      "playback": "playing",
+      "sha256": "bdb0ac60bb3f0ecb0e38ccd683374e9ab403a6a548b033d19e04bd4782af8f61",
       "ok": true
     },
     {
       "viewportWidth": 1440,
-      "path": "/tomato-hero-3d.png",
-      "width": 1122,
-      "height": 1402,
-      "displayWidth": 336,
-      "displayHeight": 420,
-      "sha256": "a3f6845377243fdbe32570265e03a232924097b0902fbf01e1f53e3393caf975",
+      "path": "/tomato-motion/gateway.webp",
+      "width": 816,
+      "height": 704,
+      "displayWidth": 520,
+      "displayHeight": 449,
+      "playback": "playing",
+      "sha256": "bdb0ac60bb3f0ecb0e38ccd683374e9ab403a6a548b033d19e04bd4782af8f61",
       "ok": true
     },
     {
       "viewportWidth": 1920,
-      "path": "/tomato-hero-3d.png",
-      "width": 1122,
-      "height": 1402,
-      "displayWidth": 336,
-      "displayHeight": 420,
-      "sha256": "a3f6845377243fdbe32570265e03a232924097b0902fbf01e1f53e3393caf975",
+      "path": "/tomato-motion/gateway.webp",
+      "width": 816,
+      "height": 704,
+      "displayWidth": 520,
+      "displayHeight": 449,
+      "playback": "playing",
+      "sha256": "bdb0ac60bb3f0ecb0e38ccd683374e9ab403a6a548b033d19e04bd4782af8f61",
       "ok": true
     }
   ],
-  "mascots": [
+  "motionChecks": [
     {
-      "name": "hero",
-      "renderedOnPage": true,
-      "loaded": true
+      "page": "overview",
+      "width": 360,
+      "action": "gateway",
+      "ok": true,
+      "changed": true,
+      "box": {
+        "width": 310,
+        "height": 267
+      },
+      "expected": "/gateway.webp",
+      "badFallbackCount": 0,
+      "domMascots": 11
     },
     {
-      "name": "gateway",
-      "renderedOnPage": true,
-      "loaded": true
+      "page": "playground",
+      "width": 360,
+      "action": "playground",
+      "ok": true,
+      "changed": true,
+      "box": {
+        "width": 184,
+        "height": 159
+      },
+      "expected": "/playground.webp",
+      "badFallbackCount": 0,
+      "domMascots": 1
     },
     {
-      "name": "routing",
-      "renderedOnPage": true,
-      "loaded": true
+      "page": "analytics",
+      "width": 360,
+      "action": "traces",
+      "ok": true,
+      "changed": true,
+      "box": {
+        "width": 84,
+        "height": 72
+      },
+      "expected": "/traces.webp",
+      "badFallbackCount": 0,
+      "domMascots": 2
     },
     {
-      "name": "budget",
-      "renderedOnPage": true,
-      "loaded": true
+      "page": "teams",
+      "width": 360,
+      "action": "teams",
+      "ok": true,
+      "changed": true,
+      "box": {
+        "width": 84,
+        "height": 72
+      },
+      "expected": "/teams.webp",
+      "badFallbackCount": 0,
+      "domMascots": 1
     },
     {
-      "name": "cache",
-      "renderedOnPage": true,
-      "loaded": true
+      "page": "routing",
+      "width": 360,
+      "action": "routing",
+      "ok": true,
+      "changed": true,
+      "box": {
+        "width": 84,
+        "height": 72
+      },
+      "expected": "/routing.webp",
+      "badFallbackCount": 0,
+      "domMascots": 3
     },
     {
-      "name": "security",
-      "renderedOnPage": true,
-      "loaded": true
+      "page": "prompts",
+      "width": 360,
+      "action": "prompts",
+      "ok": true,
+      "changed": true,
+      "box": {
+        "width": 84,
+        "height": 72
+      },
+      "expected": "/prompts.webp",
+      "badFallbackCount": 0,
+      "domMascots": 1
     },
     {
-      "name": "evaluation",
-      "renderedOnPage": false,
-      "loaded": null
+      "page": "evals",
+      "width": 360,
+      "action": "evals",
+      "ok": true,
+      "changed": true,
+      "box": {
+        "width": 84,
+        "height": 72
+      },
+      "expected": "/evals.webp",
+      "badFallbackCount": 0,
+      "domMascots": 1
     },
     {
-      "name": "prompt",
-      "renderedOnPage": true,
-      "loaded": true
+      "page": "traces",
+      "width": 360,
+      "action": "traces",
+      "ok": true,
+      "changed": true,
+      "box": {
+        "width": 84,
+        "height": 72
+      },
+      "expected": "/traces.webp",
+      "badFallbackCount": 0,
+      "domMascots": 1
     },
     {
-      "name": "refund",
-      "renderedOnPage": true,
-      "loaded": true
+      "page": "refund",
+      "width": 360,
+      "action": "refund",
+      "ok": true,
+      "changed": true,
+      "box": {
+        "width": 168,
+        "height": 145
+      },
+      "expected": "/refund.webp",
+      "badFallbackCount": 0,
+      "domMascots": 1
     },
     {
-      "name": "success",
-      "renderedOnPage": false,
-      "loaded": null
+      "page": "overview",
+      "width": 390,
+      "action": "gateway",
+      "ok": true,
+      "changed": true,
+      "box": {
+        "width": 340,
+        "height": 293
+      },
+      "expected": "/gateway.webp",
+      "badFallbackCount": 0,
+      "domMascots": 11
     },
     {
-      "name": "error",
-      "renderedOnPage": false,
-      "loaded": null
+      "page": "playground",
+      "width": 390,
+      "action": "playground",
+      "ok": true,
+      "changed": true,
+      "box": {
+        "width": 184,
+        "height": 159
+      },
+      "expected": "/playground.webp",
+      "badFallbackCount": 0,
+      "domMascots": 1
     },
     {
-      "name": "empty",
-      "renderedOnPage": false,
-      "loaded": null
+      "page": "analytics",
+      "width": 390,
+      "action": "traces",
+      "ok": true,
+      "changed": true,
+      "box": {
+        "width": 84,
+        "height": 72
+      },
+      "expected": "/traces.webp",
+      "badFallbackCount": 0,
+      "domMascots": 2
     },
     {
-      "name": "loading",
-      "renderedOnPage": false,
-      "loaded": null
+      "page": "teams",
+      "width": 390,
+      "action": "teams",
+      "ok": true,
+      "changed": true,
+      "box": {
+        "width": 84,
+        "height": 72
+      },
+      "expected": "/teams.webp",
+      "badFallbackCount": 0,
+      "domMascots": 1
+    },
+    {
+      "page": "routing",
+      "width": 390,
+      "action": "routing",
+      "ok": true,
+      "changed": true,
+      "box": {
+        "width": 84,
+        "height": 72
+      },
+      "expected": "/routing.webp",
+      "badFallbackCount": 0,
+      "domMascots": 3
+    },
+    {
+      "page": "prompts",
+      "width": 390,
+      "action": "prompts",
+      "ok": true,
+      "changed": true,
+      "box": {
+        "width": 84,
+        "height": 72
+      },
+      "expected": "/prompts.webp",
+      "badFallbackCount": 0,
+      "domMascots": 1
+    },
+    {
+      "page": "evals",
+      "width": 390,
+      "action": "evals",
+      "ok": true,
+      "changed": true,
+      "box": {
+        "width": 84,
+        "height": 72
+      },
+      "expected": "/evals.webp",
+      "badFallbackCount": 0,
+      "domMascots": 1
+    },
+    {
+      "page": "traces",
+      "width": 390,
+      "action": "traces",
+      "ok": true,
+      "changed": true,
+      "box": {
+        "width": 84,
+        "height": 72
+      },
+      "expected": "/traces.webp",
+      "badFallbackCount": 0,
+      "domMascots": 1
+    },
+    {
+      "page": "refund",
+      "width": 390,
+      "action": "refund",
+      "ok": true,
+      "changed": true,
+      "box": {
+        "width": 168,
+        "height": 145
+      },
+      "expected": "/refund.webp",
+      "badFallbackCount": 0,
+      "domMascots": 1
+    },
+    {
+      "page": "overview",
+      "width": 768,
+      "action": "gateway",
+      "ok": true,
+      "changed": true,
+      "box": {
+        "width": 460,
+        "height": 397
+      },
+      "expected": "/gateway.webp",
+      "badFallbackCount": 0,
+      "domMascots": 11
+    },
+    {
+      "page": "playground",
+      "width": 768,
+      "action": "playground",
+      "ok": true,
+      "changed": true,
+      "box": {
+        "width": 184,
+        "height": 159
+      },
+      "expected": "/playground.webp",
+      "badFallbackCount": 0,
+      "domMascots": 1
+    },
+    {
+      "page": "analytics",
+      "width": 768,
+      "action": "traces",
+      "ok": true,
+      "changed": true,
+      "box": {
+        "width": 84,
+        "height": 72
+      },
+      "expected": "/traces.webp",
+      "badFallbackCount": 0,
+      "domMascots": 2
+    },
+    {
+      "page": "teams",
+      "width": 768,
+      "action": "teams",
+      "ok": true,
+      "changed": true,
+      "box": {
+        "width": 84,
+        "height": 72
+      },
+      "expected": "/teams.webp",
+      "badFallbackCount": 0,
+      "domMascots": 1
+    },
+    {
+      "page": "routing",
+      "width": 768,
+      "action": "routing",
+      "ok": true,
+      "changed": true,
+      "box": {
+        "width": 84,
+        "height": 72
+      },
+      "expected": "/routing.webp",
+      "badFallbackCount": 0,
+      "domMascots": 3
+    },
+    {
+      "page": "prompts",
+      "width": 768,
+      "action": "prompts",
+      "ok": true,
+      "changed": true,
+      "box": {
+        "width": 84,
+        "height": 72
+      },
+      "expected": "/prompts.webp",
+      "badFallbackCount": 0,
+      "domMascots": 1
+    },
+    {
+      "page": "evals",
+      "width": 768,
+      "action": "evals",
+      "ok": true,
+      "changed": true,
+      "box": {
+        "width": 84,
+        "height": 72
+      },
+      "expected": "/evals.webp",
+      "badFallbackCount": 0,
+      "domMascots": 1
+    },
+    {
+      "page": "traces",
+      "width": 768,
+      "action": "traces",
+      "ok": true,
+      "changed": true,
+      "box": {
+        "width": 84,
+        "height": 72
+      },
+      "expected": "/traces.webp",
+      "badFallbackCount": 0,
+      "domMascots": 1
+    },
+    {
+      "page": "refund",
+      "width": 768,
+      "action": "refund",
+      "ok": true,
+      "changed": true,
+      "box": {
+        "width": 168,
+        "height": 145
+      },
+      "expected": "/refund.webp",
+      "badFallbackCount": 0,
+      "domMascots": 1
+    },
+    {
+      "page": "overview",
+      "width": 1024,
+      "action": "gateway",
+      "ok": true,
+      "changed": true,
+      "box": {
+        "width": 396,
+        "height": 342
+      },
+      "expected": "/gateway.webp",
+      "badFallbackCount": 0,
+      "domMascots": 11
+    },
+    {
+      "page": "playground",
+      "width": 1024,
+      "action": "playground",
+      "ok": true,
+      "changed": true,
+      "box": {
+        "width": 184,
+        "height": 159
+      },
+      "expected": "/playground.webp",
+      "badFallbackCount": 0,
+      "domMascots": 1
+    },
+    {
+      "page": "analytics",
+      "width": 1024,
+      "action": "traces",
+      "ok": true,
+      "changed": true,
+      "box": {
+        "width": 84,
+        "height": 72
+      },
+      "expected": "/traces.webp",
+      "badFallbackCount": 0,
+      "domMascots": 2
+    },
+    {
+      "page": "teams",
+      "width": 1024,
+      "action": "teams",
+      "ok": true,
+      "changed": true,
+      "box": {
+        "width": 84,
+        "height": 72
+      },
+      "expected": "/teams.webp",
+      "badFallbackCount": 0,
+      "domMascots": 1
+    },
+    {
+      "page": "routing",
+      "width": 1024,
+      "action": "routing",
+      "ok": true,
+      "changed": true,
+      "box": {
+        "width": 84,
+        "height": 72
+      },
+      "expected": "/routing.webp",
+      "badFallbackCount": 0,
+      "domMascots": 3
+    },
+    {
+      "page": "prompts",
+      "width": 1024,
+      "action": "prompts",
+      "ok": true,
+      "changed": true,
+      "box": {
+        "width": 84,
+        "height": 72
+      },
+      "expected": "/prompts.webp",
+      "badFallbackCount": 0,
+      "domMascots": 1
+    },
+    {
+      "page": "evals",
+      "width": 1024,
+      "action": "evals",
+      "ok": true,
+      "changed": true,
+      "box": {
+        "width": 84,
+        "height": 72
+      },
+      "expected": "/evals.webp",
+      "badFallbackCount": 0,
+      "domMascots": 1
+    },
+    {
+      "page": "traces",
+      "width": 1024,
+      "action": "traces",
+      "ok": true,
+      "changed": true,
+      "box": {
+        "width": 84,
+        "height": 72
+      },
+      "expected": "/traces.webp",
+      "badFallbackCount": 0,
+      "domMascots": 1
+    },
+    {
+      "page": "refund",
+      "width": 1024,
+      "action": "refund",
+      "ok": true,
+      "changed": true,
+      "box": {
+        "width": 168,
+        "height": 145
+      },
+      "expected": "/refund.webp",
+      "badFallbackCount": 0,
+      "domMascots": 1
+    },
+    {
+      "page": "overview",
+      "width": 1440,
+      "action": "gateway",
+      "ok": true,
+      "changed": true,
+      "box": {
+        "width": 520,
+        "height": 449
+      },
+      "expected": "/gateway.webp",
+      "badFallbackCount": 0,
+      "domMascots": 11
+    },
+    {
+      "page": "playground",
+      "width": 1440,
+      "action": "playground",
+      "ok": true,
+      "changed": true,
+      "box": {
+        "width": 184,
+        "height": 159
+      },
+      "expected": "/playground.webp",
+      "badFallbackCount": 0,
+      "domMascots": 1
+    },
+    {
+      "page": "analytics",
+      "width": 1440,
+      "action": "traces",
+      "ok": true,
+      "changed": true,
+      "box": {
+        "width": 84,
+        "height": 72
+      },
+      "expected": "/traces.webp",
+      "badFallbackCount": 0,
+      "domMascots": 2
+    },
+    {
+      "page": "teams",
+      "width": 1440,
+      "action": "teams",
+      "ok": true,
+      "changed": true,
+      "box": {
+        "width": 84,
+        "height": 72
+      },
+      "expected": "/teams.webp",
+      "badFallbackCount": 0,
+      "domMascots": 1
+    },
+    {
+      "page": "routing",
+      "width": 1440,
+      "action": "routing",
+      "ok": true,
+      "changed": true,
+      "box": {
+        "width": 84,
+        "height": 72
+      },
+      "expected": "/routing.webp",
+      "badFallbackCount": 0,
+      "domMascots": 3
+    },
+    {
+      "page": "prompts",
+      "width": 1440,
+      "action": "prompts",
+      "ok": true,
+      "changed": true,
+      "box": {
+        "width": 84,
+        "height": 72
+      },
+      "expected": "/prompts.webp",
+      "badFallbackCount": 0,
+      "domMascots": 1
+    },
+    {
+      "page": "evals",
+      "width": 1440,
+      "action": "evals",
+      "ok": true,
+      "changed": true,
+      "box": {
+        "width": 84,
+        "height": 72
+      },
+      "expected": "/evals.webp",
+      "badFallbackCount": 0,
+      "domMascots": 1
+    },
+    {
+      "page": "traces",
+      "width": 1440,
+      "action": "traces",
+      "ok": true,
+      "changed": true,
+      "box": {
+        "width": 84,
+        "height": 72
+      },
+      "expected": "/traces.webp",
+      "badFallbackCount": 0,
+      "domMascots": 1
+    },
+    {
+      "page": "refund",
+      "width": 1440,
+      "action": "refund",
+      "ok": true,
+      "changed": true,
+      "box": {
+        "width": 168,
+        "height": 145
+      },
+      "expected": "/refund.webp",
+      "badFallbackCount": 0,
+      "domMascots": 1
+    },
+    {
+      "page": "overview",
+      "width": 1920,
+      "action": "gateway",
+      "ok": true,
+      "changed": true,
+      "box": {
+        "width": 520,
+        "height": 449
+      },
+      "expected": "/gateway.webp",
+      "badFallbackCount": 0,
+      "domMascots": 11
+    },
+    {
+      "page": "playground",
+      "width": 1920,
+      "action": "playground",
+      "ok": true,
+      "changed": true,
+      "box": {
+        "width": 184,
+        "height": 159
+      },
+      "expected": "/playground.webp",
+      "badFallbackCount": 0,
+      "domMascots": 1
+    },
+    {
+      "page": "analytics",
+      "width": 1920,
+      "action": "traces",
+      "ok": true,
+      "changed": true,
+      "box": {
+        "width": 84,
+        "height": 72
+      },
+      "expected": "/traces.webp",
+      "badFallbackCount": 0,
+      "domMascots": 2
+    },
+    {
+      "page": "teams",
+      "width": 1920,
+      "action": "teams",
+      "ok": true,
+      "changed": true,
+      "box": {
+        "width": 84,
+        "height": 72
+      },
+      "expected": "/teams.webp",
+      "badFallbackCount": 0,
+      "domMascots": 1
+    },
+    {
+      "page": "routing",
+      "width": 1920,
+      "action": "routing",
+      "ok": true,
+      "changed": true,
+      "box": {
+        "width": 84,
+        "height": 72
+      },
+      "expected": "/routing.webp",
+      "badFallbackCount": 0,
+      "domMascots": 3
+    },
+    {
+      "page": "prompts",
+      "width": 1920,
+      "action": "prompts",
+      "ok": true,
+      "changed": true,
+      "box": {
+        "width": 84,
+        "height": 72
+      },
+      "expected": "/prompts.webp",
+      "badFallbackCount": 0,
+      "domMascots": 1
+    },
+    {
+      "page": "evals",
+      "width": 1920,
+      "action": "evals",
+      "ok": true,
+      "changed": true,
+      "box": {
+        "width": 84,
+        "height": 72
+      },
+      "expected": "/evals.webp",
+      "badFallbackCount": 0,
+      "domMascots": 1
+    },
+    {
+      "page": "traces",
+      "width": 1920,
+      "action": "traces",
+      "ok": true,
+      "changed": true,
+      "box": {
+        "width": 84,
+        "height": 72
+      },
+      "expected": "/traces.webp",
+      "badFallbackCount": 0,
+      "domMascots": 1
+    },
+    {
+      "page": "refund",
+      "width": 1920,
+      "action": "refund",
+      "ok": true,
+      "changed": true,
+      "box": {
+        "width": 168,
+        "height": 145
+      },
+      "expected": "/refund.webp",
+      "badFallbackCount": 0,
+      "domMascots": 1
     }
   ],
+  "webpFrames": {
+    "gateway": {
+      "frames": 120,
+      "bytes": 3809908,
+      "animated": true
+    },
+    "login": {
+      "frames": 120,
+      "bytes": 3479690,
+      "animated": true
+    },
+    "privacy": {
+      "frames": 100,
+      "bytes": 1726692,
+      "animated": true
+    },
+    "playground": {
+      "frames": 100,
+      "bytes": 1513396,
+      "animated": true
+    },
+    "refund": {
+      "frames": 100,
+      "bytes": 1614806,
+      "animated": true
+    },
+    "idle": {
+      "frames": 80,
+      "bytes": 809434,
+      "animated": true
+    },
+    "thinking": {
+      "frames": 100,
+      "bytes": 1503532,
+      "animated": true
+    },
+    "success": {
+      "frames": 100,
+      "bytes": 1580656,
+      "animated": true
+    },
+    "error": {
+      "frames": 100,
+      "bytes": 1454746,
+      "animated": true
+    },
+    "budget": {
+      "frames": 80,
+      "bytes": 859026,
+      "animated": true
+    },
+    "cache": {
+      "frames": 80,
+      "bytes": 869478,
+      "animated": true
+    },
+    "routing": {
+      "frames": 80,
+      "bytes": 849702,
+      "animated": true
+    },
+    "guardrails": {
+      "frames": 80,
+      "bytes": 871682,
+      "animated": true
+    },
+    "prompts": {
+      "frames": 80,
+      "bytes": 884060,
+      "animated": true
+    },
+    "evals": {
+      "frames": 80,
+      "bytes": 880460,
+      "animated": true
+    },
+    "traces": {
+      "frames": 80,
+      "bytes": 888502,
+      "animated": true
+    },
+    "teams": {
+      "frames": 80,
+      "bytes": 888402,
+      "animated": true
+    }
+  },
+  "loginMotion": {
+    "toggleCount": 1,
+    "welcome": {
+      "action": "login",
+      "changed": true,
+      "width": 540,
+      "height": 465.875,
+      "expected": "/login.webp"
+    },
+    "passwordFocus": {
+      "action": "privacy",
+      "changed": true,
+      "width": 540,
+      "height": 465.875,
+      "expected": "/privacy.webp"
+    },
+    "blur": {
+      "action": "login",
+      "changed": true,
+      "width": 540,
+      "height": 465.875,
+      "expected": "/login.webp"
+    }
+  },
+  "motionPolicy": {
+    "toggleCount": 1,
+    "pause": {
+      "action": "gateway",
+      "changed": false,
+      "width": 520,
+      "height": 448.625,
+      "expected": "/gateway-still.webp"
+    },
+    "resume": {
+      "action": "gateway",
+      "changed": true,
+      "width": 520,
+      "height": 448.625,
+      "expected": "/gateway.webp"
+    },
+    "offscreenStillSrc": "/tomato-motion/gateway-still.webp",
+    "onscreenSrc": "/tomato-motion/gateway.webp",
+    "hiddenStillSrc": "/tomato-motion/gateway-still.webp",
+    "visibleSrc": "/tomato-motion/gateway.webp",
+    "ok": true
+  },
   "paletteOpens": true,
   "paletteHasResults": true,
   "focusVisible": false,
@@ -640,10 +1470,34 @@
       "ok": true
     }
   },
-  "heroFallback": {
+  "reducedMotion": {
+    "loginStill": {
+      "action": "login",
+      "changed": false,
+      "width": 540,
+      "height": 465.875,
+      "expected": "/login-still.webp"
+    },
+    "toggleCount": 0,
+    "overviewStill": {
+      "action": "gateway",
+      "changed": false,
+      "width": 520,
+      "height": 448.625,
+      "expected": "/gateway-still.webp"
+    },
+    "ok": true
+  },
+  "stillFallback": {
     "ok": true,
-    "src": "/assets/tomato-hero-jOLWEivC.svg",
-    "blockedRequests": 1
+    "blockedRequests": 1,
+    "src": "/tomato-motion/gateway-still.webp"
+  },
+  "legacyFallback": {
+    "ok": true,
+    "src": "/assets/tomato-gateway-CDGzzi2U.svg",
+    "blockedAnimRequests": 1,
+    "blockedStillRequests": 1
   },
   "summary": {
     "pagesChecked": 9,
@@ -653,8 +1507,16 @@
     "overflowingWidths": [],
     "overflowingPages": [],
     "mojibakeHits": 0,
+    "motionChecksPassed": 54,
+    "motionChecksFailed": 0,
+    "webpAnimatedAssets": 17,
     "heroChecksPassed": 6,
-    "heroFallbackOk": true,
+    "heroChecksFailed": 0,
+    "loginMotionOk": true,
+    "motionPolicyOk": true,
+    "reducedMotionOk": true,
+    "stillFallbackOk": true,
+    "legacyFallbackOk": true,
     "paletteWorks": true,
     "apiHealthy": true
   }

@@ -1,6 +1,8 @@
 import { useMemo, useState } from "react";
 import { Search } from "lucide-react";
 import type { DataBundle } from "../App";
+import { AnimatedTomato } from "../components/AnimatedTomato";
+import { legacyArt } from "../mascots";
 import { Empty, Status } from "../components/ui";
 import { ms, money, relative, shortId } from "../lib/format";
 import type { TraceDetail, TraceRow } from "../lib/types";
@@ -116,7 +118,10 @@ export default function Traces({ data }: { data: DataBundle }) {
           <h1>Trace explorer</h1>
           <p className="page-sub">Inspect routing, provider attempts, cache use and cost. New traces may take a moment to appear.</p>
         </div>
-        <button className="btn" onClick={refresh}>Refresh</button>
+        <div className="row">
+          <button className="btn" onClick={refresh}>Refresh</button>
+          <AnimatedTomato action="traces" size={84} className="page-head__art" fallback={legacyArt("traces")} />
+        </div>
       </div>
 
       <section className="card">

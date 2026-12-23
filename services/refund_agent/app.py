@@ -390,6 +390,7 @@ def create_agent_app() -> FastAPI:
             raise TomatoError(400, "invalid_request", "confirmation_token is required.")
         db = get_db()
         receipt = execute_confirmed_refund(db, token=token, session_id=session_id, customer_id=sess["customer_id"])
+        sess["pending_confirmation"] = None
         return {"session_id": session_id, "receipt": receipt, "trace_ids": sess["trace_ids"]}
 
     return app

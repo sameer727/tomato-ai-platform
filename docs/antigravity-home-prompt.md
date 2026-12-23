@@ -1,3 +1,5 @@
+> Superseded: the static 3D PNG hero described in the original prompt has been replaced by the animated WebP Tomato Motion Kit integration. See `START_HERE.md` and `README.md` for the current mascot mapping and verification evidence.
+
 # Antigravity prompt — rebuild the Tomato AI home screen around the new 3D hero
 
 Copy everything inside the block below into Antigravity after saving the new 3D Tomato

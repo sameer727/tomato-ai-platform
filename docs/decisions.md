@@ -37,10 +37,10 @@
    - Streaming settlement/emit occurs before the terminal `[DONE]` frame so clients that close immediately cannot cancel trace delivery; a guarded best-effort finalizer covers disconnect paths.
    - Trace rows store both `overhead_ms` (first-content local overhead) and `full_overhead_ms` (admission-to-last-send minus measured upstream waits), populated from server monotonic timestamps; the load driver reads these from the admin trace API for the exact request IDs.
 
-9. **Hero Artwork Integration (Option A visual pass)**:
-   - The supplied 1122×1402 PNG lives at `apps/admin/public/tomato-hero-3d.png`; `TomatoHero` uses it directly and falls back to the bundled SVG only on load failure.
-   - The PNG carries its own opaque sky-blue backdrop, so the hero surface is matched to `#52c4fe` and no CSS drop-shadow/filter is applied to the image (filters would outline the opaque rectangle).
-   - Continuous transform/filter animation was removed after browser verification showed it prevented stable Playwright element checks; the layout stays stable and accessible under `prefers-reduced-motion`.
+9. **Animated 3D Mascot Integration (Tomato Motion Kit)**:
+   - Every visible mascot is now a transparent animated WebP loop from `apps/admin/public/tomato-motion/` rendered by `AnimatedTomato`/`TomatoScenes`; the old PNG hero was removed and original SVGs remain only as the last-resort fallback after both animated and still WebPs fail.
+   - Scene states are derived from real request/turn facts: Playground `empty/waiting/streaming/complete/error`, Refund `ready/checking/confirming/needs_confirmation/new_refund/already_refunded/review/error`. Refund success only fires from a verified confirmed new receipt, and stale server pending tokens are ignored unless the current turn's eligibility tool result supports confirmation.
+   - Motion respects `prefers-reduced-motion`, an accessible global pause toggle (login + shell), viewport intersection and hidden-tab visibility; legacy float/hover transforms on artwork parents were removed so the WebP itself supplies all movement.
 
 10. **Load Test Interpretation**:
     - The load driver never estimates overhead by subtracting a percentile from another. It records server `overhead_ms`/`full_overhead_ms` per request and reports client TTFT/total separately.

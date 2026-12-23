@@ -1,0 +1,110 @@
+{
+  "base": "http://127.0.0.1:8080",
+  "generatedAt": "2026-12-23T15:01:39.577Z",
+  "screenshots": [
+    "C:\\Users\\Lenovo\\Tomato AI platform\\artifacts\\ui\\motion\\desktop-login.png",
+    "C:\\Users\\Lenovo\\Tomato AI platform\\artifacts\\ui\\motion\\desktop-login-privacy.png",
+    "C:\\Users\\Lenovo\\Tomato AI platform\\artifacts\\ui\\motion\\desktop-overview.png",
+    "C:\\Users\\Lenovo\\Tomato AI platform\\artifacts\\ui\\motion\\desktop-playground-empty.png",
+    "C:\\Users\\Lenovo\\Tomato AI platform\\artifacts\\ui\\motion\\desktop-playground-waiting.png",
+    "C:\\Users\\Lenovo\\Tomato AI platform\\artifacts\\ui\\motion\\desktop-playground-streaming.png",
+    "C:\\Users\\Lenovo\\Tomato AI platform\\artifacts\\ui\\motion\\desktop-playground-complete.png",
+    "C:\\Users\\Lenovo\\Tomato AI platform\\artifacts\\ui\\motion\\desktop-playground-error.png",
+    "C:\\Users\\Lenovo\\Tomato AI platform\\artifacts\\ui\\motion\\desktop-refund-empty.png",
+    "C:\\Users\\Lenovo\\Tomato AI platform\\artifacts\\ui\\motion\\desktop-refund-confirm.png",
+    "C:\\Users\\Lenovo\\Tomato AI platform\\artifacts\\ui\\motion\\desktop-refund-success.png",
+    "C:\\Users\\Lenovo\\Tomato AI platform\\artifacts\\ui\\motion\\desktop-refund-greeting.png",
+    "C:\\Users\\Lenovo\\Tomato AI platform\\artifacts\\ui\\motion\\desktop-refund-already.png",
+    "C:\\Users\\Lenovo\\Tomato AI platform\\artifacts\\ui\\motion\\desktop-refund-review.png",
+    "C:\\Users\\Lenovo\\Tomato AI platform\\artifacts\\ui\\motion\\desktop-refund-error.png",
+    "C:\\Users\\Lenovo\\Tomato AI platform\\artifacts\\ui\\motion\\mobile-login.png",
+    "C:\\Users\\Lenovo\\Tomato AI platform\\artifacts\\ui\\motion\\mobile-overview.png",
+    "C:\\Users\\Lenovo\\Tomato AI platform\\artifacts\\ui\\motion\\mobile-playground-empty.png",
+    "C:\\Users\\Lenovo\\Tomato AI platform\\artifacts\\ui\\motion\\mobile-refund-empty.png"
+  ],
+  "states": {
+    "gatewayMotion": {
+      "action": "gateway",
+      "changed": true,
+      "width": 520,
+      "height": 448.625,
+      "expected": "/gateway.webp"
+    },
+    "playgroundEmpty": {
+      "action": "playground",
+      "changed": true,
+      "width": 184,
+      "height": 158.90625,
+      "expected": "/playground.webp"
+    },
+    "playgroundComplete": {
+      "action": "success",
+      "changed": true,
+      "width": 60,
+      "height": 51.75,
+      "expected": "/success.webp"
+    },
+    "playgroundError": {
+      "action": "error",
+      "changed": true,
+      "width": 60,
+      "height": 51.75,
+      "expected": "/error.webp"
+    },
+    "refundEmpty": {
+      "action": "refund",
+      "changed": true,
+      "width": 168,
+      "height": 145.078125,
+      "expected": "/refund.webp"
+    },
+    "refundNeedsConfirmation": {
+      "action": "idle",
+      "changed": true,
+      "width": 72,
+      "height": 62.109375,
+      "expected": "/idle.webp"
+    },
+    "refundNewRefund": {
+      "action": "success",
+      "changed": true,
+      "width": 72,
+      "height": 62.109375,
+      "expected": "/success.webp"
+    },
+    "greetingState": "ready",
+    "refundAlready": {
+      "action": "refund",
+      "changed": true,
+      "width": 72,
+      "height": 62.109375,
+      "expected": "/refund.webp"
+    },
+    "refundReview": {
+      "action": "idle",
+      "changed": true,
+      "width": 72,
+      "height": 62.109375,
+      "expected": "/idle.webp"
+    },
+    "refundError": {
+      "action": "error",
+      "changed": true,
+      "width": 72,
+      "height": 62.109375,
+      "expected": "/error.webp"
+    },
+    "sawTransient": {
+      "checking": true,
+      "confirming": true
+    }
+  },
+  "errors": [],
+  "controlledErrors": [
+    "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+    "Failed to load resource: the server responded with a status of 500 (Internal Server Error)"
+  ],
+  "video": "C:\\Users\\Lenovo\\Tomato AI platform\\artifacts\\ui\\motion\\walkthrough.webm",
+  "videoTmp": "C:\\Users\\Lenovo\\Tomato AI platform\\artifacts\\ui\\motion\\_video\\page@6b6c3bbf79322dcb306a07ecd0f06699.webm",
+  "ok": true
+}

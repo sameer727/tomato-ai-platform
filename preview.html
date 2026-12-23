@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tomato AI • Animation gallery</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#faf9f5;color:#151822;font:16px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif}
+header,main,footer{width:min(1250px,93%);margin:auto}header,footer,.controls,.brand{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}header{padding:24px 0}
+.brand{font-size:23px;letter-spacing:-1px;font-weight:800}.mark{width:34px;height:30px;background:#ff422d;border-radius:48%;position:relative;display:inline-block}
+.mark:before,.mark:after{content:"";position:absolute;width:15px;height:9px;background:#49802d;top:-3px;left:4px;border-radius:85% 0;transform:rotate(58deg)}
+.mark:after{left:14px;transform:rotate(-22deg)}
+main{display:grid;grid-template-columns:1.55fr 1fr;align-items:stretch;gap:22px}
+#canvas{border-radius:28px;min-width:0;position:relative;display:flex;align-items:center;justify-content:center;background:#52c4fe;padding:50px 0 55px;isolation:isolate}
+#actor{display:block;width:100%;max-height:72vh;aspect-ratio:816/704;object-fit:contain}
+.meta{position:absolute;top:22px;left:24px;right:24px;display:flex;align-items:center;justify-content:space-between;gap:10px;font:700 12px ui-monospace,monospace;letter-spacing:1px;text-transform:uppercase}
+#message{position:absolute;bottom:5%;padding:7px 15px;font-size:15px;font-weight:600;background:#ffffffb8;border-radius:16px;max-width:93%;text-align:center}
+aside{min-width:0;background:#fff;padding:clamp(18px,2.5vw,36px);border:1px solid #e9e8e5;border-radius:28px}h1{font-size:clamp(32px,4vw,60px);letter-spacing:-.06em;line-height:1;margin:12px 0}
+p{margin:12px 0 20px;color:#525762;font-size:15px}button{font:inherit;font-weight:650;border:none;color:inherit;cursor:pointer;border-radius:13px;min-height:44px;background:#f2f3f5;text-align:left;padding:10px 13px;display:flex;align-items:center;gap:10px}
+button:focus-visible{outline:3px solid #0b6199;outline-offset:3px}button:hover{background:#e8e9ed}
+button[aria-pressed=true],#pause{background:#161822;color:white}#pause{border-radius:28px;padding-inline:22px}button:disabled{opacity:.7}
+#actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+#actions button{font-size:14px;letter-spacing:-.02em}
+button i{display:inline-block;border-radius:50%;width:12px;height:12px;flex-shrink:0}
+#next{background:#fe4434;color:white;justify-content:center}footer{padding:20px 0;color:#555864;font-size:14px}
+@media(max-width:870px){main{grid-template-columns:1fr}#actor{max-height:48vh}.brand{font-size:20px}#actions{grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}#canvas,aside{border-radius:20px}}
+@media(max-width:450px){#actor{max-height:none}#message{font-size:13px;bottom:3%}#pause{font-size:14px;padding-inline:12px}#actions{grid-template-columns:repeat(2,minmax(0,1fr))}#actions button{font-size:13px;padding:8px;gap:7px}.meta{font-size:11px;left:16px;right:16px}header{padding:17px 0}aside{padding:14px}}
+</style>
+<header><div class="brand"><span class="mark"></span>Tomato AI</div><div class="controls"><button id="pause" type="button">Pause animation</button></div></header>
+<main>
+<section id="canvas" aria-label="Animation preview">
+<div class="meta"><span id="counter"></span><span id="state">Playing</span></div>
+<img id="actor" width="816" alt="" draggable="false">
+<div id="message" aria-live="polite"></div>
+</section>
+<aside>
+<h1 id="title">Gateway</h1>
+<p>Choose an action to preview its loop. Use the arrow keys to browse all 17.</p>
+<div id="actions"></div>
+</aside>
+</main>
+<footer><span>Tomato AI &nbsp; / &nbsp; Motion gallery</span><span>Transparent WebP &nbsp; · &nbsp; 4 seconds per loop</span></footer>
+<script>
+const actions=[
+ ['gateway','Gateway','52c4fe','Marching and catching the gateway cube'],
+ ['login','Welcome','ffdf69','A wave and a little jump'],
+ ['privacy','Password focus','c5b9fb','Both gloves cover the eyes'],
+ ['playground','Playground','91e4f4','Juggling while the prompt is empty'],
+ ['refund','Refund agent','ffbbb1','Taking a call on the headset'],
+ ['idle','Waiting','cae4fd','Looking around for the next step'],
+ ['thinking','Thinking','b2efcf','Working through a request'],
+ ['success','Success','ffdf67','Two jumps and confetti'],
+ ['error','Error','ffccbb','A puzzled shrug'],
+ ['budget','Budgets','b3d9ff','Balancing a spinning rupee coin'],
+ ['cache','Cache','ffd1b6','Stacking the cache layers'],
+ ['routing','Routing','cde97f','Following the route arrow'],
+ ['guardrails','Guardrails','adb4ff','Showing the safety shield'],
+ ['prompts','Prompts','ffe287','Reviewing the prompt sheet'],
+ ['evals','Evaluations','f9bddc','Comparing the chart bars'],
+ ['traces','Traces','b3e8df','Following connected events'],
+ ['teams','Teams','99d8fd','Bringing the team together']
+]
+const el=id=>document.getElementById(id)
+const reduced=matchMedia('(prefers-reduced-motion: reduce)')
+let index=0,paused=false
+const list=actions.map(([key,title,color],i)=>{
+ const b=document.createElement('button')
+ const dot=document.createElement('i')
+ dot.style.background='#'+color
+ b.append(dot,title)
+ b.onclick=()=>show(i)
+ el('actions').append(b)
+ return b
+})
+const next=document.createElement('button')
+next.textContent='Next →';next.id='next';next.onclick=()=>show(index+1)
+el('actions').append(next)
+function show(i){
+ index=(i+actions.length)%actions.length
+ const [key,title,color,caption]=actions[index]
+ const stop=paused||reduced.matches||document.hidden
+ el('actor').src='apps/admin/public/tomato-motion/'+key+(stop?'-still':'')+'.webp'
+ el('canvas').style.backgroundColor='#'+color
+ el('counter').textContent=String(index+1).padStart(2,'0')+' / 17'
+ el('state').textContent=reduced.matches?'Reduced motion':stop?'Paused':'Playing'
+ el('title').textContent=title
+ el('message').textContent=caption
+ el('pause').textContent=reduced.matches?'Reduced motion':paused?'Resume animation':'Pause animation'
+ el('pause').disabled=reduced.matches
+ list.forEach((b,j)=>b.setAttribute('aria-pressed',String(index===j)))
+}
+el('actor').onerror=()=>{el('message').textContent='Extract the whole ZIP before opening preview.html.'}
+el('pause').onclick=()=>{paused=!paused;show(index)}
+window.addEventListener('keydown',e=>{if(e.key==='ArrowRight'||e.key==='ArrowLeft') {e.preventDefault();show(index+(e.key==='ArrowRight'?1:-1))}})
+reduced.addEventListener('change',()=>show(index))
+document.addEventListener('visibilitychange',()=>show(index))
+show(0)
+</script>
+</html>

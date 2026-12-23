@@ -1,16 +1,13 @@
-/** Dashboard hero with a drop-in slot for the 3D Tomato artwork.
+/** Dashboard hero with the supplied animated 3D GatewayTomato loop.
  *
- * Drop the new render at `apps/admin/public/tomato-hero-3d.png` (portrait or square
- * works best, character centred toward the bottom with clear blue headroom above it).
- * Until that file exists the bundled SVG mascot is shown, so builds never break.
- * Set VITE_TOMATO_HERO to point at a different file if the name changes.
+ * The character is a transparent animated WebP that always plays automatically (unless
+ * the operator pauses motion or the OS requests reduced motion). No static PNG layer,
+ * filters, negative bottom offsets or rectangular overlays are used. The original SVG
+ * SVG artwork is passed only as a last-resort fallback if both WebP files fail.
  */
-import { useState } from "react";
 import { ArrowRight, KeyRound, Sparkles } from "lucide-react";
-import { MASCOTS } from "../mascots";
-
-export const HERO_ART_3D =
-  (import.meta.env.VITE_TOMATO_HERO as string | undefined) || "/tomato-hero-3d.png";
+import { GatewayTomato } from "./TomatoScenes";
+import { legacyArt } from "../mascots";
 
 export function TomatoHero({
   live,
@@ -25,8 +22,6 @@ export function TomatoHero({
   onAnalytics: () => void;
   onTeams: () => void;
 }) {
-  const [src, setSrc] = useState(HERO_ART_3D);
-
   return (
     <section className="hero2" aria-label="Platform summary">
       <div className="hero2__copy">
@@ -53,14 +48,9 @@ export function TomatoHero({
         </div>
       </div>
       <div className="hero2__art">
-        <img
-          src={src}
-          alt="3D Tomato mascot"
-          draggable={false}
-          onError={() => {
-            if (src !== MASCOTS.hero) setSrc(MASCOTS.hero);
-          }}
-        />
+        <div className="hero2__art-frame">
+          <GatewayTomato fallback={legacyArt("gateway")} />
+        </div>
       </div>
     </section>
   );

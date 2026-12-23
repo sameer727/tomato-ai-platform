@@ -2,6 +2,8 @@
  * states, drawers and dialogs. No data fetching happens here. */
 import React, { useEffect, useId, useRef } from "react";
 import { X } from "lucide-react";
+import { AnimatedTomato } from "./AnimatedTomato";
+import { legacyArt } from "../mascots";
 
 export function Status({ tone, children }: { tone: "ok" | "warn" | "err" | "info" | "neutral" | "brand"; children: React.ReactNode }) {
   const cls = tone === "neutral" ? "badge" : `badge badge--${tone}`;
@@ -68,6 +70,7 @@ export function Skeleton({ lines = 3 }: { lines?: number }) {
 export function Empty({ title, body, action }: { title: string; body: string; action?: React.ReactNode }) {
   return (
     <div className="empty">
+      {!action && <AnimatedTomato action="idle" size={96} fallback={legacyArt("idle")} />}
       <h4>{title}</h4>
       <p>{body}</p>
       {action}
@@ -113,6 +116,7 @@ export function Confirm({ title, body, confirmLabel, onConfirm, onCancel }: { ti
   return (
     <div className="scrim" onMouseDown={(e) => { if (e.target === e.currentTarget) onCancel(); }}>
       <div className="palette" role="alertdialog" aria-labelledby={id} style={{ padding: 20, maxWidth: 420 }}>
+        <div className="confirm-art"><AnimatedTomato action="idle" size={88} fallback={legacyArt("idle")} /></div>
         <h3 id={id}>{title}</h3>
         <p className="page-sub" style={{ margin: "8px 0 18px" }}>{body}</p>
         <div className="row" style={{ justifyContent: "flex-end" }}>

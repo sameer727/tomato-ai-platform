@@ -1,6 +1,6 @@
 # Tomato AI Platform
 
-Internal OpenAI-compatible LLM gateway built for **40 product teams**, featuring dual-provider failover (**OpenAI** & **Anthropic**), atomic INR/token budgeting, semantic caching with slot safety guards, PII & Hindi/Devanagari redaction, JSON schema validation with single-shot repair, immutable prompt registry, 2×2 evaluations, async observability, a responsive 9-page React admin console with a 3D Tomato hero, and a server-authorized refund agent.
+Internal OpenAI-compatible LLM gateway built for **40 product teams**, featuring dual-provider failover (**OpenAI** & **Anthropic**), atomic INR/token budgeting, semantic caching with slot safety guards, PII & Hindi/Devanagari redaction, JSON schema validation with single-shot repair, immutable prompt registry, 2×2 evaluations, async observability, a responsive 9-page React admin console with continuously animated 3D WebP tomato mascots, and a server-authorized refund agent.
 
 > **Evaluation transparency**: Every automated test, smoke check, 2×2 evaluation and load benchmark below was executed against the **deterministic local provider simulator** (`PROVIDER_MODE=simulator`) because `OPENAI_API_KEY` and `ANTHROPIC_API_KEY` are not configured in this environment. Docker is not installed on this machine, so Compose/PostgreSQL/Redis configuration is implemented and statically checked but **not runtime-verified here**. No live provider, live deployment, or Postgres runtime claim is made.
 
@@ -81,12 +81,18 @@ When `TOMATO_EVAL_HOOKS=true`:
 
 When `TOMATO_EVAL_HOOKS=false`, both hook routes return 404 and the chaos header is ignored. Unknown/`"auto"` models route through the team policy and never reach upstream as a raw string.
 
-## Admin Console & 3D Tomato Hero
+## Admin Console & Animated 3D Tomato Mascots
 
 - 9 pages: Overview, Playground, Analytics, Teams & API Keys, Routing & Providers, Prompt Registry, Evaluations, Traces, Refund Agent.
-- The Overview hero uses the supplied 1122×1402 PNG at `apps/admin/public/tomato-hero-3d.png` (served as `/tomato-hero-3d.png`, SHA-256 `a3f6845377243fdbe32570265e03a232924097b0902fbf01e1f53e3393caf975`) with the original SVG kept only as a load-failure fallback.
-- `apps/admin/scripts/verify-ui.mjs` sweeps **9 pages × 6 widths = 54 checks** for horizontal overflow and encoding mojibake, runs `verifyTomatoHero` at all six widths, and separately intercepts the PNG with 404 in a fresh context to prove the SVG fallback renders once without retry loops.
-- Screenshots: `artifacts/ui/desktop-*.png`, `artifacts/ui/home-{360,390,768,1024,1440,1920}.png`, report in `artifacts/ui/verify.json`.
+- Every visible mascot uses the supplied transparent animated 3D WebP kit under `apps/admin/public/tomato-motion/` (17 actions, 80–120 frames each, ~4 s loops) through `AnimatedTomato` + scene components. The old static `tomato-hero-3d.png` was removed; original SVG assets remain only as the last-resort fallback when both animated and still WebPs fail.
+- Placement mapping:
+  - Sign-in poster: `LoginTomato` (wave/turn/blink loop; swaps to `privacy` hands-over-eyes while the password field is focused).
+  - Overview hero: `GatewayTomato` (marching shoes + gold cube toss/catch). Module cards use `cache`, `guardrails`, `evals`, `prompts`, `refund`, `routing`, `teams`, `playground`, plus `budget` on Settled spend and `traces` on Recent activity.
+  - Playground: large juggling `PlaygroundTomato` in the empty state; a persistent smaller status mascot switches only between `thinking` (waiting/streaming), `success` (complete) and `error` (failed).
+  - Refund agent: large headset `RefundTomato` in the empty state and a smaller instance beside the conversation title once messages arrive; states `ready`, `checking`, `confirming`, `needs_confirmation`, `new_refund`, `already_refunded`, `review`, `error`. A replay/already-refunded result never shows the success jump and free-form assistant text cannot trigger it. Stale confirmations from earlier turns are ignored.
+  - Other pages: Analytics and Traces use `traces` (Analytics also `routing`), Teams uses `teams`, Routing uses `routing` + `guardrails`, Prompts uses `prompts`, Evals uses `evals`; Empty placeholders/dialogs use `idle`.
+- Motion policy: all figures are `<img>` WebP sprites that auto-play without hover/click; the supplied pause toggle appears once per shell (login + authenticated console), `prefers-reduced-motion: reduce` forces still companions and hides the toggle, offscreen figures and hidden tabs switch to still companions, and failures fall back `animated WebP -> still WebP -> legacy SVG` with bounded requests.
+- `apps/admin/scripts/verify-ui.mjs` now runs **54 page/width live frame-motion checks** (screenshots compared over time), **54 overflow/encoding checks**, 6 WebP hero byte/dimension checks, login focus/blur checks, pause/resume, offscreen/hidden tab, reduced-motion context, and both fallback tiers. `apps/admin/scripts/verify-motion-states.mjs` exercises real Playground and Refund transitions, writes 19 screenshots under `artifacts/ui/motion/`, and records the walkthrough video (`artifacts/ui/motion/walkthrough.webm` + `.mp4`).
 
 ## Executed Verification Summary (2026-12-23, simulator mode)
 
@@ -97,7 +103,8 @@ When `TOMATO_EVAL_HOOKS=false`, both hook routes return 404 and the chaos header
 | Evaluator smoke test | `.venv/Scripts/python.exe scripts/evaluator_smoke.py http://127.0.0.1:8080` | **Passed** (`Public contract smoke checks passed for openai, anthropic`) |
 | E2E M4/M5/M6/M8 suite | `.venv/Scripts/python.exe scripts/e2e_verify.py` | **Passed** (`E2E_VERIFICATION_OK`) |
 | Admin production build | `cd apps/admin && npm run build` | **Passed** (0 TS errors) |
-| Browser sweep | `cd apps/admin && node scripts/verify-ui.mjs` | **54/54** overflow checks pass, **6/6** hero PNG checks pass, fallback OK, 0 console errors, 0 server failures, 0 mojibake |
+| Browser sweep | `cd apps/admin && node scripts/verify-ui.mjs` | **54/54** overflow/encoding checks, **54/54** live mascot-motion checks, **6/6** hero WebP checks, login focus/blur OK, pause/reduced-motion/offscreen/hidden OK, still + legacy fallback OK, 0 console errors, 0 server failures |
+| Motion states + video | `cd apps/admin && node scripts/verify-motion-states.mjs` | **Passed** — Playground empty/waiting/streaming/complete/error, Refund confirmation/already-refunded/greeting/review/error; 19 screenshots + `artifacts/ui/motion/walkthrough.{webm,mp4}` |
 | Live provider suite | `pytest tests/test_live_providers.py -m live` | **Skipped / blocked** — `OPENAI_API_KEY` and `ANTHROPIC_API_KEY` missing |
 
 ### 2×2 Evaluation Results (simulator, `ds_support_triage_v1`, 20 cases/cell)
@@ -146,4 +153,4 @@ Saved in [simulator_refund_demo.json](artifacts/live/simulator_refund_demo.json)
 - [Acceptance matrix](docs/acceptance.md)
 - [Architecture decisions](docs/decisions.md)
 - [Operations runbook](docs/operations.md)
-- [Antigravity hero prompt](docs/antigravity-home-prompt.md)
+- [Tomato Motion Kit integration notes](START_HERE.md)

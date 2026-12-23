@@ -1,6 +1,8 @@
 import { useMemo, useState } from "react";
 import { Route, ShieldCheck, FlaskConical } from "lucide-react";
 import type { DataBundle } from "../App";
+import { AnimatedTomato } from "../components/AnimatedTomato";
+import { legacyArt } from "../mascots";
 import { api } from "../lib/api";
 import { Empty, Status } from "../components/ui";
 import type { Team } from "../lib/types";
@@ -76,7 +78,10 @@ export default function Routing({ data, selectedTeam }: { data: DataBundle; sele
           <h1>Routing & providers</h1>
           <p className="page-sub">Policy ranking, provider order, circuit health and per-team safety controls.</p>
         </div>
-        <Status tone={meta?.eval_hooks ? "warn" : "neutral"}>{meta?.eval_hooks ? "Eval hooks enabled" : "Eval hooks disabled"}</Status>
+        <div className="row">
+          <Status tone={meta?.eval_hooks ? "warn" : "neutral"}>{meta?.eval_hooks ? "Eval hooks enabled" : "Eval hooks disabled"}</Status>
+          <AnimatedTomato action="routing" size={84} className="page-head__art" fallback={legacyArt("routing")} />
+        </div>
       </div>
 
       <div className="grid grid--2">
@@ -132,7 +137,9 @@ export default function Routing({ data, selectedTeam }: { data: DataBundle; sele
       <section className="card">
         <div className="card__head">
           <span className="card__label">Safety & cache controls</span>
-          <select
+          <div className="row">
+            <AnimatedTomato action="guardrails" size={80} fallback={legacyArt("guardrails")} />
+            <select
             className="select"
             style={{ width: 220 }}
             value={current?.id || ""}
@@ -142,9 +149,10 @@ export default function Routing({ data, selectedTeam }: { data: DataBundle; sele
             }}
             aria-label="Team for safety settings"
           >
-            <option value="">Choose a team…</option>
-            {teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-          </select>
+              <option value="">Choose a team…</option>
+              {teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+            </select>
+          </div>
         </div>
         {safety ? (
           <div className="grid grid--2" style={{ gap: 12 }}>

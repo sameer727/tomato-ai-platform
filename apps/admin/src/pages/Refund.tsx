@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Bot, Send } from "lucide-react";
 import type { DataBundle } from "../App";
-import { Mascot } from "../mascots";
+import { RefundTomato, type RefundState } from "../components/TomatoScenes";
+import { legacyArt } from "../mascots";
 import { api, ApiError, publicPost } from "../lib/api";
 import { Empty, Status } from "../components/ui";
 import { money, shortId } from "../lib/format";
@@ -39,6 +40,55 @@ interface Receipt {
   idempotent_replay: boolean;
 }
 
+function deriveTurnRefundState(events: ToolEvent[] | undefined): RefundState {
+  const list = events || [];
+  const eligibility = [...list].reverse().find((e) =>
+    e.tool === "check_refund_eligibility" || typeof e.result?.eligible === "boolean" || typeof e.result?.reason === "string"
+  );
+  const reason = String(eligibility?.result?.reason || "");
+  if (reason === "already_refunded") return "already_refunded";
+  if (reason === "delivered_requires_human_review" || reason === "requires_human_review") return "review";
+  return "ready";
+}
+
+function friendlyAgentText(turn: Turn): string {
+  const text = turn.text || "";
+  if (!text.includes("{") || !text.includes("}")) return text;
+  const events = turn.toolEvents || [];
+  const last = [...events].reverse().find((e) => e.result && (e.result.receipt_code || e.result.reason || e.result.eligible !== undefined));
+  const r = last?.result || {};
+  const reason = String(r.reason || "");
+  const order = typeof r.order_id === "string" ? r.order_id : "";
+  const amount = Number(r.amount_inr);
+  if (reason === "already_refunded" && typeof r.receipt_code === "string") {
+    return `Order ${order || "this order"} was already refunded. No new refund was issued. Existing receipt: ${r.receipt_code}.`;
+  }
+  if (r.eligible === true && order) {
+    const amt = Number.isFinite(amount) && amount > 0 ? ` for ${money(amount)}` : "";
+    return `Order ${order} is eligible${amt}. Review the details below and confirm to record the refund.`;
+  }
+  if (reason === "delivered_requires_human_review" || reason === "requires_human_review") {
+    return "This order needs human review. No refund was issued automatically.";
+  }
+  if (reason === "unpaid_order") return "No payment was captured for this order, so no refund is due.";
+  if (reason === "unauthorized_or_not_found") return "That order could not be found for this customer.";
+  if (typeof r.receipt_code === "string" && order) {
+    return `Order ${order} has a refund receipt: ${r.receipt_code}.`;
+  }
+  return text.replace(/\{[\s\S]*\}/g, "").trim() || "Tool result received.";
+}
+
+const REFUND_STATE_LABELS: Record<RefundState, string> = {
+  ready: "Ready",
+  checking: "Checking order…",
+  confirming: "Recording refund…",
+  needs_confirmation: "Needs confirmation",
+  new_refund: "Refund recorded",
+  already_refunded: "Already refunded — no new refund issued",
+  review: "Human review recommended",
+  error: "Request failed",
+};
+
 export default function Refund({ data }: { data: DataBundle }) {
   const [customer, setCustomer] = useState("demo-A");
   // Remount session state on customer changes so late responses cannot cross customers.
@@ -61,6 +111,7 @@ function CustomerRefund({ data, customer, setCustomer }: {
   const [pending, setPending] = useState<Confirmation | null>(null);
   const [receipt, setReceipt] = useState<Receipt | null>(null);
   const [busy, setBusy] = useState(false);
+  const [refundState, setRefundState] = useState<RefundState>("ready");
   const [traceData, setTraceData] = useState<TraceDetail | null>(null);
   const bottom = useRef<HTMLDivElement>(null);
 
@@ -94,6 +145,7 @@ function CustomerRefund({ data, customer, setCustomer }: {
   function clearDecision() {
     setPending(null);
     setReceipt(null);
+    setRefundState("ready");
     traceRequest.current += 1;
     setTraceData(null);
   }
@@ -102,6 +154,7 @@ function CustomerRefund({ data, customer, setCustomer }: {
     if (!input.trim() || inFlight.current) return;
     inFlight.current = true;
     clearDecision();
+    setRefundState("checking");
     setBusy(true);
     const text = input;
     const userTurn = nextTurn.current;
@@ -122,22 +175,36 @@ function CustomerRefund({ data, customer, setCustomer }: {
       });
       const payload = await res.json();
       if (!res.ok) throw new Error(payload?.error?.message || `HTTP ${res.status}`);
+      const turnEvents = (payload.tool_events || []) as ToolEvent[];
       setTurns((t) => [...t, {
         id: userTurn + 1,
         role: "agent",
         text: payload.reply,
-        toolEvents: payload.tool_events || [],
+        toolEvents: turnEvents,
         traces: payload.traces || [],
       }]);
-      const decision = payload.pending_confirmation as Confirmation | null | undefined;
+      // Only trust a confirmation from this turn's verified eligible tool result; a stale
+      // server-side pending token must never resurrect on a greeting or later turn.
+      const currentEligibility = [...turnEvents].reverse().find((e) =>
+        e.tool === "check_refund_eligibility" || typeof e.result?.eligible === "boolean"
+      );
+      const turnEligible = currentEligibility?.result?.eligible === true;
+      const rawDecision = payload.pending_confirmation as Confirmation | null | undefined;
+      const decision = turnEligible && rawDecision ? rawDecision : null;
       if (decision && (typeof decision.confirmation_token !== "string" || !decision.confirmation_token.trim() ||
           typeof decision.order_id !== "string" || !decision.order_id.trim() ||
           !Number.isFinite(decision.amount_inr) || decision.amount_inr <= 0)) {
         throw new Error("Invalid refund details. Please recheck the order.");
       }
-      setPending(decision ?? null);
+      setPending(decision);
+      if (decision) {
+        setRefundState("needs_confirmation");
+      } else {
+        setRefundState(deriveTurnRefundState(turnEvents));
+      }
       await loadOrders(customer);
     } catch (e: unknown) {
+      setRefundState("error");
       toast(e instanceof Error ? e.message : "Message could not be sent.", "err");
     } finally {
       inFlight.current = false;
@@ -148,6 +215,7 @@ function CustomerRefund({ data, customer, setCustomer }: {
   async function confirm() {
     if (!sessionId || !pending || inFlight.current) return;
     inFlight.current = true;
+    setRefundState("confirming");
     setBusy(true);
     try {
       const res = await fetch(`/api/agent/sessions/${encodeURIComponent(sessionId)}/confirm`, {
@@ -164,11 +232,13 @@ function CustomerRefund({ data, customer, setCustomer }: {
       }
       setReceipt(result);
       setPending(null);
+      setRefundState(result.idempotent_replay ? "already_refunded" : "new_refund");
       toast(result.idempotent_replay ? "Existing receipt. No second refund issued." : "Mock refund recorded");
       await loadOrders(customer);
       try { await refresh(); } catch { toast("Receipt saved. Dashboard refresh failed.", "err"); }
     } catch (e: unknown) {
       setPending(null);
+      setRefundState("error");
       toast(e instanceof Error ? e.message : "Recheck the order before retrying.", "err");
       await loadOrders(customer);
     } finally {
@@ -215,11 +285,21 @@ function CustomerRefund({ data, customer, setCustomer }: {
 
       <div className="split">
         <section className="card" style={{ display: "flex", flexDirection: "column", minHeight: 460 }}>
-          <div className="card__head">
-            <span className="card__label">Conversation</span>
-            <div className="row" style={{ gap: 6 }}>
+          <div className="card__head" style={{ flexWrap: "wrap" }}>
+            <div className="refund-conversation-title">
+              {turns.length > 0 && (
+                <RefundTomato
+                  state={refundState}
+                  size={72}
+                  fallback={legacyArt(refundState === "new_refund" ? "success" : refundState === "error" ? "error" : refundState === "checking" || refundState === "confirming" ? "loading" : refundState === "needs_confirmation" || refundState === "review" ? "empty" : "refund")}
+                />
+              )}
+              <span className="card__label">Conversation</span>
+              <span className="badge" data-refund-state={refundState} role="status">{REFUND_STATE_LABELS[refundState]}</span>
+            </div>
+            <div className="row" style={{ gap: 6, flexWrap: "nowrap" }}>
               {meta?.eval_hooks && (
-                <select className="select" style={{ width: 150, height: 32 }} value={chaos} disabled={busy} onChange={(e) => setChaos(e.target.value)} aria-label="Chaos injection">
+                <select className="select" style={{ width: 160 }} value={chaos} disabled={busy} onChange={(e) => setChaos(e.target.value)} aria-label="Chaos injection">
                   <option value="">No chaos</option>
                   {(meta?.providers || []).map((p) => <option key={p} value={p}>Fail {p}</option>)}
                 </select>
@@ -229,11 +309,11 @@ function CustomerRefund({ data, customer, setCustomer }: {
 
           <div className="chat" style={{ flex: 1, overflowY: "auto", maxHeight: 380, paddingRight: 4 }}>
             {turns.length === 0 && (
-              <Empty title="Start a refund conversation" body="Try TM-1042 for the eligible path, TM-1043 for human review, or TM-1045 as the other customer." action={<Mascot name="refund" size={120} floating />} />
+              <Empty title="Start a refund conversation" body="Try TM-1042 for the eligible path, TM-1043 for human review, or TM-1045 as the other customer." action={<RefundTomato state="ready" size={168} fallback={legacyArt("refund")} />} />
             )}
             {turns.map((t) => (
               <div key={t.id} className={t.role === "user" ? "bubble bubble--user" : "bubble bubble--agent"}>
-                {t.text}
+                {t.role === "agent" ? friendlyAgentText(t) : t.text}
                 {t.toolEvents && t.toolEvents.length > 0 && (
                   <div style={{ marginTop: 8 }}>
                     {t.toolEvents.map((ev, i) => (

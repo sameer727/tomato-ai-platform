@@ -1,0 +1,3 @@
+#!/bin/bash
+set -e
+g++ -Ofast -march=native -fopenmp -std=c++17 -w animate.cpp -o animate

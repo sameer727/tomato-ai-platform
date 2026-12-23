@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { FlaskConical, Play } from "lucide-react";
 import type { DataBundle } from "../App";
+import { AnimatedTomato } from "../components/AnimatedTomato";
+import { legacyArt } from "../mascots";
 import { api } from "../lib/api";
 import { Empty, Status } from "../components/ui";
 import { money, ms, pct, relative } from "../lib/format";
@@ -83,9 +85,12 @@ export default function Evals({ data }: { data: DataBundle }) {
             Two prompt versions × two configured models, every case run in every cell through the gateway with strict model pinning.
           </p>
         </div>
-        <Status tone={meta?.provider_mode === "live" ? "ok" : "warn"}>
-          {meta?.provider_mode === "live" ? "Live models" : "Simulator models"}
-        </Status>
+        <div className="row">
+          <Status tone={meta?.provider_mode === "live" ? "ok" : "warn"}>
+            {meta?.provider_mode === "live" ? "Live models" : "Simulator models"}
+          </Status>
+          <AnimatedTomato action="evals" size={84} className="page-head__art" fallback={legacyArt("evals")} />
+        </div>
       </div>
 
       <section className="card">

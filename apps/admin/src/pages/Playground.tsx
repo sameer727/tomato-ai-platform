@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Play, Square } from "lucide-react";
 import type { DataBundle } from "../App";
-import { Mascot } from "../mascots";
+import { PlaygroundTomato, type PlaygroundState } from "../components/TomatoScenes";
+import { legacyArt } from "../mascots";
 import { api, streamChat } from "../lib/api";
 import { consumeSse, type ChatUsage } from "../lib/sse";
 import { CopyButton, Empty, Skeleton, Status } from "../components/ui";
@@ -27,6 +28,7 @@ export default function Playground({ data, selectedTeam, apiKey, onApiKey }: { d
   const [tab, setTab] = useState<"response" | "json" | "usage" | "routing" | "trace">("response");
 
   const [running, setRunning] = useState(false);
+  const [playgroundState, setPlaygroundState] = useState<PlaygroundState>("empty");
   const [content, setContent] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [headers, setHeaders] = useState<Record<string, string>>({});
@@ -92,6 +94,7 @@ export default function Playground({ data, selectedTeam, apiKey, onApiKey }: { d
       return;
     }
     setRunning(true);
+    setPlaygroundState("waiting");
     setError(null);
     setContent("");
     setUsage(null);
@@ -110,8 +113,13 @@ export default function Playground({ data, selectedTeam, apiKey, onApiKey }: { d
         h.forEach((v, k) => { if (k.toLowerCase().startsWith("x-")) hdrs[k.toLowerCase()] = v; });
         setHeaders(hdrs);
         const buffer: ToolCallBuffer = {};
+        let gotContent = false;
         const result = await consumeSse(reader, decoder, {
           onDelta: (d) => {
+            if ((d.content || d.toolCalls.length) && !gotContent) {
+              gotContent = true;
+              setPlaygroundState("streaming");
+            }
             if (d.content && ttft === null) ttft = performance.now() - started;
             if (d.content) setContent((prev) => prev + d.content);
             d.toolCalls.forEach((tc) => {
@@ -124,10 +132,15 @@ export default function Playground({ data, selectedTeam, apiKey, onApiKey }: { d
             if (d.toolCalls.length) setToolCalls({ ...buffer });
           },
           onUsage: (u) => setUsage(u),
-          onError: (code, msg) => setError(`${code}: ${msg}`),
+          onError: (code, msg) => { setPlaygroundState("error"); setError(`${code}: ${msg}`); },
         });
         setJsonBody(JSON.stringify({ events: result.raw.map((r) => { try { return JSON.parse(r); } catch { return r; } }) }, null, 2));
-        if (!result.done) setError("Stream closed before [DONE].");
+        if (!result.done) {
+          setPlaygroundState("error");
+          setError("Stream closed before [DONE].");
+        } else {
+          setPlaygroundState((prev) => (prev === "error" ? "error" : "complete"));
+        }
       } else {
         const res = await fetch("/v1/chat/completions", {
           method: "POST",
@@ -143,9 +156,13 @@ export default function Playground({ data, selectedTeam, apiKey, onApiKey }: { d
         setContent(payload.choices?.[0]?.message?.content || "");
         setUsage(payload.usage || null);
         setJsonBody(JSON.stringify(payload, null, 2));
+        setPlaygroundState("complete");
       }
     } catch (err: any) {
-      if (err?.name !== "AbortError") setError(err?.message || "Request failed");
+      if (err?.name !== "AbortError") {
+        setPlaygroundState("error");
+        setError(err?.message || "Request failed");
+      }
     } finally {
       setLatency({ total: performance.now() - started, ttft });
       setRunning(false);
@@ -157,6 +174,7 @@ export default function Playground({ data, selectedTeam, apiKey, onApiKey }: { d
   function cancel() {
     abortRef.current?.abort();
     setRunning(false);
+    setPlaygroundState(content ? "complete" : "empty");
   }
 
   const toolList = Object.values(toolCalls).filter((t) => t.name);
@@ -248,12 +266,34 @@ export default function Playground({ data, selectedTeam, apiKey, onApiKey }: { d
             {headers["x-tomato-provider"] && <Status tone="ok">{headers["x-tomato-provider"]}</Status>}
           </div>
 
+          <div className="playground-status" role="status" aria-live="polite" data-playground-state={playgroundState}>
+            {playgroundState !== "empty" ? (
+              <PlaygroundTomato
+                state={playgroundState}
+                size={60}
+                fallback={legacyArt(playgroundState === "complete" ? "success" : playgroundState === "error" ? "error" : "loading")}
+              />
+            ) : (
+              <span className="playground-status__dot" aria-hidden="true" />
+            )}
+            <div>
+              <div className="card__label">Request state</div>
+              <div className="playground-status__label">
+                {playgroundState === "empty" && "Ready — nothing sent yet"}
+                {playgroundState === "waiting" && "Waiting for the first response…"}
+                {playgroundState === "streaming" && "Streaming response…"}
+                {playgroundState === "complete" && "Request complete"}
+                {playgroundState === "error" && "Request failed — check the message below"}
+              </div>
+            </div>
+          </div>
+
           {error && <div className="alert alert--err" role="alert" style={{ marginTop: 12 }}>{error}</div>}
 
           {tab === "response" && (
             <div style={{ marginTop: 14 }}>
               {!content && !running && !error && (
-                <Empty title="Nothing sent yet" body="Pick a team key, tweak the prompt and send a request to watch the stream arrive." action={<Mascot name="empty" size={110} />} />
+                <Empty title="Nothing sent yet" body="Pick a team key, tweak the prompt and send a request to watch the stream arrive." action={<PlaygroundTomato state="empty" fallback={legacyArt("empty")} />} />
               )}
               {running && !content && <Skeleton lines={3} />}
               {content && <div className="bubble bubble--agent" style={{ maxWidth: "100%" }}>{content}</div>}

@@ -1,6 +1,8 @@
 import { useMemo, useState } from "react";
 import { KeyRound, Plus, RotateCcw, Trash2 } from "lucide-react";
 import type { DataBundle } from "../App";
+import { AnimatedTomato } from "../components/AnimatedTomato";
+import { legacyArt } from "../mascots";
 import { api } from "../lib/api";
 import { Confirm, CopyButton, Empty, Status, Skeleton } from "../components/ui";
 import { money, count, pct, relative } from "../lib/format";
@@ -92,6 +94,7 @@ export default function Teams({ data, selectedTeam, loadKeys }: { data: DataBund
         </div>
         <div className="row">
           <input className="input" style={{ width: 240 }} placeholder="Search teams" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search teams" />
+          <AnimatedTomato action="teams" size={84} className="page-head__art" fallback={legacyArt("teams")} />
         </div>
       </div>
 

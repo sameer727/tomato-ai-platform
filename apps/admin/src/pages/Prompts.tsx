@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { ArrowLeftRight, Check, FileCode2, Plus } from "lucide-react";
 import type { DataBundle } from "../App";
+import { AnimatedTomato } from "../components/AnimatedTomato";
+import { legacyArt } from "../mascots";
 import { api } from "../lib/api";
 import { Confirm, Empty, Status } from "../components/ui";
 import { relative, shortId } from "../lib/format";
@@ -72,7 +74,10 @@ export default function Prompts({ data }: { data: DataBundle }) {
           <h1>Prompt registry</h1>
           <p className="page-sub">Immutable versions with checksums, strict non-executable rendering, and cache-invalidating promotion.</p>
         </div>
-        <button className="btn btn--primary" onClick={() => setCreating((c) => !c)}><Plus size={15} /> {creating ? "Hide form" : "New prompt"}</button>
+        <div className="row">
+          <button className="btn btn--primary" onClick={() => setCreating((c) => !c)}><Plus size={15} /> {creating ? "Hide form" : "New prompt"}</button>
+          <AnimatedTomato action="prompts" size={84} className="page-head__art" fallback={legacyArt("prompts")} />
+        </div>
       </div>
 
       {creating && (

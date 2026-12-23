@@ -1,5 +1,7 @@
 import { useMemo, useState } from "react";
 import type { DataBundle } from "../App";
+import { AnimatedTomato } from "../components/AnimatedTomato";
+import { legacyArt } from "../mascots";
 import { BarChart, LineChart } from "../components/charts";
 import { Empty, Metric, Sparkline } from "../components/ui";
 import { money, count, ms, pct } from "../lib/format";
@@ -68,6 +70,7 @@ export default function Analytics({ data }: { data: DataBundle }) {
             <option value="">All providers</option>
             {(meta?.providers || []).map((p) => <option key={p} value={p}>{p}</option>)}
           </select>
+          <AnimatedTomato action="traces" size={84} className="page-head__art" fallback={legacyArt("traces")} />
         </div>
       </div>
 
@@ -117,7 +120,7 @@ export default function Analytics({ data }: { data: DataBundle }) {
       </div>
 
       <section className="card">
-        <div className="card__head"><span className="card__label">Routing and cache quality</span></div>
+        <div className="card__head"><span className="card__label">Routing and cache quality</span><AnimatedTomato action="routing" size={72} fallback={legacyArt("routing")} /></div>
         <div className="grid grid--3" style={{ gap: 12 }}>
           <div className="hero__stat"><div className="card__label">Fallback rate</div><b>{pct(metrics?.fallback_rate ?? 0)}</b></div>
           <div className="hero__stat"><div className="card__label">Error rate</div><b>{pct(metrics?.error_rate ?? 0)}</b></div>
