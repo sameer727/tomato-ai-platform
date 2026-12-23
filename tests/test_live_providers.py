@@ -19,11 +19,25 @@ pytestmark = pytest.mark.live
 BASE_URL = os.getenv("LIVE_BASE_URL", "http://127.0.0.1:8080")
 
 
+def _live_providers() -> list[str]:
+    names: list[str] = []
+    for env, name in (
+        ("OPENAI_API_KEY", "openai"),
+        ("ANTHROPIC_API_KEY", "anthropic"),
+        ("GEMINI_API_KEY", "gemini"),
+        ("GROQ_API_KEY", "groq"),
+        ("CEREBRAS_API_KEY", "cerebras"),
+    ):
+        if os.getenv(env):
+            names.append(name)
+    return names
+
+
 def _live_ready() -> tuple[bool, str]:
     if os.getenv("PROVIDER_MODE", "simulator") != "live":
         return False, "PROVIDER_MODE is not live"
-    if not os.getenv("OPENAI_API_KEY") or not os.getenv("ANTHROPIC_API_KEY"):
-        return False, "OPENAI_API_KEY / ANTHROPIC_API_KEY missing"
+    if len(_live_providers()) < 2:
+        return False, "Fewer than 2 independent provider API keys set (e.g. OPENAI_API_KEY+ANTHROPIC_API_KEY or GEMINI_API_KEY+GROQ_API_KEY)"
     try:
         httpx.get(f"{BASE_URL}/health/live", timeout=3.0).raise_for_status()
     except Exception as exc:
@@ -56,7 +70,7 @@ def test_live_provider_inventory(live_client):
     assert "shared_upstream_account" in ready["disclosure"]
 
 
-@pytest.mark.parametrize("provider", ["openai", "anthropic"])
+@pytest.mark.parametrize("provider", _live_providers() or ["openai", "anthropic"])
 def test_live_single_provider_non_stream(live_client, provider):
     key = _team(live_client, budget_inr=5)
     r = live_client.post(
@@ -70,7 +84,7 @@ def test_live_single_provider_non_stream(live_client, provider):
     assert r.json()["usage"]["total_tokens"] > 0
 
 
-@pytest.mark.parametrize("provider", ["openai", "anthropic"])
+@pytest.mark.parametrize("provider", _live_providers() or ["openai", "anthropic"])
 def test_live_single_provider_stream(live_client, provider):
     key = _team(live_client, budget_inr=5)
     with live_client.stream(
@@ -91,7 +105,7 @@ def test_live_single_provider_stream(live_client, provider):
     assert frames[-1] == "[DONE]"
 
 
-@pytest.mark.parametrize("provider", ["openai", "anthropic"])
+@pytest.mark.parametrize("provider", _live_providers() or ["openai", "anthropic"])
 def test_live_tool_round_trip(live_client, provider):
     key = _team(live_client, budget_inr=5)
     tools = [{
@@ -136,7 +150,9 @@ def test_live_failover_both_directions(live_client):
 
 
 def _other(provider: str) -> str:
-    return "anthropic" if provider == "openai" else "openai"
+    provs = _live_providers() or ["openai", "anthropic"]
+    others = [p for p in provs if p != provider]
+    return others[0] if others else ("anthropic" if provider == "openai" else "openai")
 
 
 def test_live_token_accounting_matches_provider_usage(live_client):

@@ -2,8 +2,8 @@
 
 Internal OpenAI-compatible LLM gateway built for **40 product teams**, featuring dual-provider failover (**OpenAI** & **Anthropic** wire adapters), atomic INR/token budgeting, semantic caching with slot safety guards, PII & Hindi/Devanagari redaction, JSON schema validation with single-shot repair, immutable prompt registry, 2×2 evaluations, async observability, a responsive 9-page React admin console with continuously animated Tempo headphone-Tomato WebP mascots, and a server-authorized refund agent.
 
-> **Public repository**: https://github.com/sameer727/tomato-ai-platform (`PUBLIC`, created `2026-12-23T17:46:05Z`) · **CI**: GitHub Actions runs `frontend-build`, `backend-tests`, `postgres-redis-integration` (`pgvector/pgvector:pg16` + `redis:7-alpine`), and `docker-compose-smoke`.
-> **Evidence transparency**: All automated tests, evaluator checks, 2×2 evaluations, refund demos, browser checks, and load benchmarks were executed against the **deterministic local provider simulator** (`PROVIDER_MODE=simulator`) — never represented as live OpenAI/Anthropic results. `OPENAI_API_KEY` and `ANTHROPIC_API_KEY` are not configured here, and no external HTTPS hosting account is configured, so live-provider tests (10 skipped) and external deployment remain **blocked**. PostgreSQL + pgvector + Redis + full Docker Compose smoke are verified via GitHub Actions CI (all 4 jobs green in run `51411086425`, including Compose restart recovery).
+> **Public repository**: https://github.com/sameer727/tomato-ai-platform (`PUBLIC`, created `2026-12-23T17:46:05Z`) · **CI**: GitHub Actions run [`51411086425`](https://github.com/sameer727/tomato-ai-platform/actions/runs/51411086425) **passed all 4 jobs** (`frontend-build`, `backend-tests`, `postgres-redis-integration`, `docker-compose-smoke` incl. restart recovery).
+> **Evidence transparency**: All automated tests, evaluator checks, 2×2 evaluations, refund demos, browser checks, and load benchmarks were executed against the **deterministic local provider simulator** (`PROVIDER_MODE=simulator`) — never represented as live provider results. Live-provider tests (10 skipped) and external HTTPS deployment remain **blocked** on user-supplied API keys and hosting account/DNS. See [docs/DEPLOYMENT_GUIDE.md](docs/DEPLOYMENT_GUIDE.md) for zero-cost provider and hosting setup.
 
 ## Architecture
 
@@ -145,8 +145,10 @@ curl -fsSN http://127.0.0.1:8080/v1/chat/completions \
 
 | Check | Command / Job | Result |
 | --- | --- | --- |
-| Local Python suite | `.venv/Scripts/python.exe -m pytest -v` | **83 passed, 15 skipped** (10 live-provider + 5 Postgres/Redis CI skips) |
-| CI `postgres-redis-integration` | GitHub Actions (`pgvector/pgvector:pg16` + `redis:7-alpine`) | **2 passed** in run `51407079788` (expanded to **5 tests**: pgvector isolation, multi-replica Redis RPM, 100-thread Postgres budget race, Redis Streams dedup) |
+| Local + CI combined Python tests | Local `pytest` + CI `backend-tests` + CI `postgres-redis-integration` | **88 combined unique passed, 0 failed, 10 skipped** (`83` local/CI functional + `5` Postgres/pgvector/Redis/Streams; `10` skipped are live-provider tests) |
+| CI `docker-compose-smoke` | GitHub Actions run [`51411086425`](https://github.com/sameer727/tomato-ai-platform/actions/runs/51411086425) | **Passed (1m45s)** — 11-service build, up, ready, migrate, seed, check-ready, 14-check `evaluator_smoke.py`, `restart gateway postgres` recovery, re-smoke |
+| CI `postgres-redis-integration` | GitHub Actions (`pgvector/pgvector:pg16` + `redis:7-alpine`) | **5 passed in 0.48s** — pgvector cosine + isolation, multi-replica Redis RPM, 100-thread Postgres budget race, Redis Streams `XADD→XREADGROUP→Postgres→XACK` dedup |
+| CI `frontend-build` | GitHub Actions (Node 22) | **Passed (15s)** |
 | Encoding audit | `.venv/Scripts/python.exe scripts/fix_encoding.py` | `files repaired: 0 / residual: 0` |
 | Evaluator smoke | `.venv/Scripts/python.exe scripts/evaluator_smoke.py http://127.0.0.1:8080` | **Passed** (`Public contract smoke checks passed for openai, anthropic`) |
 | E2E M4/M5/M6/M8 | `.venv/Scripts/python.exe scripts/e2e_verify.py` | **Passed** (`E2E_VERIFICATION_OK`) |
@@ -187,14 +189,14 @@ Saved in [simulator_refund_demo.json](artifacts/live/simulator_refund_demo.json)
 
 ## Remaining External Blockers
 
-1. **Live provider verification**: set in `.env` (never commit): `PROVIDER_MODE=live`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, then run `python -m scripts.ops check-ready --require-live`, `python -m pytest tests/test_live_providers.py -m live -v`, and `scripts/evaluator_smoke.py`. (`validate_startup()` refuses live startup if keys or catalog entries are missing.)
-2. **External HTTPS deployment**: provide an authorized hosting account, domain/TLS, and runtime secrets (`TOMATO_EVAL_HOOKS=true` only during grading).
+1. **Live provider verification**: provide **two independent** API keys — either native OpenAI + Anthropic (`config/models.json`) **or** free-tier Google Gemini + Groq/Cerebras (`config/models.free_tier.json`). See [docs/DEPLOYMENT_GUIDE.md](docs/DEPLOYMENT_GUIDE.md) for exact signup links and env vars, then run `python -m scripts.ops check-ready --require-live` and `python -m pytest tests/test_live_providers.py -m live -v`.
+2. **External HTTPS deployment**: deploy `compose.yaml` + `compose.prod.yaml` (`infra/Caddyfile.prod`) to an authorized Docker host (recommended: Oracle Cloud Always Free ARM A1 or Hetzner CX23) with DNS, TLS, secrets, and `TOMATO_EVAL_HOOKS=true` during grading.
 3. **Assignment unlock timestamp**: not stored in the repository; compare manually against repo `createdAt` (`2026-12-23T17:46:05Z`).
-4. **G3 live shadow traffic**: shadow wiring is verified on simulator (`artifacts/evidence/shadow_simulator.json`); live comparison awaits API keys.
+4. **G3 live shadow traffic & G2 Postgres 50-stream benchmark**: run once live keys and hosted stack are active.
 
 ## Documentation & Evidence
 
-- [Assignment brief](docs/assignment.md) · [Requirement matrix](docs/REQUIREMENT_MATRIX.md) · [Acceptance matrix](docs/acceptance.md)
+- [Deployment & live provider guide](docs/DEPLOYMENT_GUIDE.md) · [Assignment brief](docs/assignment.md) · [Requirement matrix](docs/REQUIREMENT_MATRIX.md) · [Acceptance matrix](docs/acceptance.md)
 - [Final audit](docs/FINAL_AUDIT.md) · [Performance report](docs/PERFORMANCE.md) · [Observability & trace reconciliation](docs/OBSERVABILITY.md)
 - [Circuit breaker & routing](docs/CIRCUIT_BREAKER.md) · [Semantic cache safety](docs/CACHE_SAFETY.md) · [Privacy & guardrails](docs/PRIVACY.md) · [Security](docs/SECURITY.md) · [Shadow report](docs/SHADOW_REPORT.md)
 - [Demo script](docs/DEMO_SCRIPT.md) · [Interview preparation (35 Q&As)](docs/INTERVIEW_PREPARATION.md) · [Architecture decisions](docs/decisions.md) · [Operations runbook](docs/operations.md)

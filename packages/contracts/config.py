@@ -25,7 +25,7 @@ class ModelPricing(BaseModel):
 
 class ModelCatalogEntry(BaseModel):
     alias: str
-    provider: Literal["openai", "anthropic"]
+    provider: Literal["openai", "anthropic", "gemini", "groq", "cerebras"]
     upstream_id: str
     mode: Literal["live", "simulator"]
     context_limit: int = 128000
@@ -78,6 +78,14 @@ class Settings(BaseModel):
     anthropic_model: str = Field(default_factory=lambda: os.getenv("ANTHROPIC_MODEL", "claude-haiku-5-5"))
     anthropic_version: str = Field(default_factory=lambda: os.getenv("ANTHROPIC_VERSION", "2023-06-01"))
     anthropic_base_url: str = Field(default_factory=lambda: os.getenv("ANTHROPIC_BASE_URL", "https://api.anthropic.com"))
+    gemini_api_key: str = Field(default_factory=lambda: os.getenv("GEMINI_API_KEY", ""))
+    gemini_base_url: str = Field(
+        default_factory=lambda: os.getenv("GEMINI_BASE_URL", "https://generativelanguage.googleapis.com/v1beta/openai/")
+    )
+    groq_api_key: str = Field(default_factory=lambda: os.getenv("GROQ_API_KEY", ""))
+    groq_base_url: str = Field(default_factory=lambda: os.getenv("GROQ_BASE_URL", "https://api.groq.com/openai/v1"))
+    cerebras_api_key: str = Field(default_factory=lambda: os.getenv("CEREBRAS_API_KEY", ""))
+    cerebras_base_url: str = Field(default_factory=lambda: os.getenv("CEREBRAS_BASE_URL", "https://api.cerebras.ai/v1"))
     provider_account_label: str = Field(
         default_factory=lambda: os.getenv("PROVIDER_ACCOUNT_LABEL", ""),
         description="Optional disclosure label when both adapters share one upstream account.",
@@ -142,15 +150,30 @@ class Settings(BaseModel):
             providers.append("openai")
         if self.anthropic_api_key:
             providers.append("anthropic")
+        if self.gemini_api_key:
+            providers.append("gemini")
+        if self.groq_api_key:
+            providers.append("groq")
+        if self.cerebras_api_key:
+            providers.append("cerebras")
         return providers
 
+    def provider_endpoints_and_keys(self) -> dict[str, tuple[str, str]]:
+        return {
+            "openai": (self.openai_base_url, self.openai_api_key),
+            "anthropic": (self.anthropic_base_url, self.anthropic_api_key),
+            "gemini": (self.gemini_base_url, self.gemini_api_key),
+            "groq": (self.groq_base_url, self.groq_api_key),
+            "cerebras": (self.cerebras_base_url, self.cerebras_api_key),
+        }
+
     def provider_disclosure(self) -> dict[str, Any]:
-        """Describe honestly whether the adapters share one upstream account.
+        """Describe honestly whether active adapters share one upstream account.
 
         A single vendor account exposed through two wire formats (for example an
         optional FreePi proxy) still produces two real HTTP adapters, but it is not
-        independent provider redundancy. Same base host, same key or an explicit
-        provider account label all mark the deployment as shared.
+        independent provider redundancy. Any shared base host, shared key, or an
+        explicit provider account label marks the deployment as shared.
         """
         def _host(url: str) -> str:
             try:
@@ -158,30 +181,37 @@ class Settings(BaseModel):
             except Exception:
                 return ""
 
-        openai_host = _host(self.openai_base_url)
-        anthropic_host = _host(self.anthropic_base_url)
-        same_host = bool(openai_host and openai_host == anthropic_host)
-        same_key = bool(
-            self.openai_api_key and self.anthropic_api_key
-            and self.openai_api_key == self.anthropic_api_key
-        )
+        mapping = self.provider_endpoints_and_keys()
+        active = self.configured_providers()
+        active_hosts = {p: _host(mapping[p][0]) for p in active if p in mapping}
+        active_keys = [mapping[p][1] for p in active if p in mapping and mapping[p][1]]
+        non_empty_hosts = [h for h in active_hosts.values() if h]
+        same_host = len(non_empty_hosts) != len(set(non_empty_hosts)) if len(non_empty_hosts) >= 2 else False
+        same_key = len(active_keys) != len(set(active_keys)) if len(active_keys) >= 2 else False
         same_account = bool(self.provider_account_label or same_host or same_key)
         return {
             "shared_upstream_account": same_account,
             "label": self.provider_account_label or ("shared-account" if same_account else ""),
             "independent_provider_redundancy": not same_account,
-            "openai_base_host": openai_host,
-            "anthropic_base_host": anthropic_host,
+            "openai_base_host": _host(self.openai_base_url),
+            "anthropic_base_host": _host(self.anthropic_base_url),
+            "active_provider_hosts": active_hosts,
             "same_upstream_host": same_host,
             "same_api_key": same_key,
         }
 
     def live_readiness(self) -> dict[str, Any]:
+        configured = self.configured_providers() if self.provider_mode == "live" else [
+            p for p, (_u, k) in self.provider_endpoints_and_keys().items() if k
+        ]
         missing = []
-        if not self.openai_api_key:
-            missing.append("OPENAI_API_KEY")
-        if not self.anthropic_api_key:
-            missing.append("ANTHROPIC_API_KEY")
+        if len(configured) < 2:
+            if not self.openai_api_key and not self.gemini_api_key:
+                missing.append("OPENAI_API_KEY (or GEMINI_API_KEY)")
+            if not self.anthropic_api_key and not self.groq_api_key and not self.cerebras_api_key:
+                missing.append("ANTHROPIC_API_KEY (or GROQ_API_KEY / CEREBRAS_API_KEY)")
+            if not missing:
+                missing.append("at least two independent provider API keys")
         catalog_models = []
         try:
             catalog_models = load_catalog(self.model_catalog_path).models
@@ -189,16 +219,16 @@ class Settings(BaseModel):
             missing.append(f"MODEL_CATALOG_PATH ({exc.__class__.__name__})")
         live_entries = [m for m in catalog_models if m.mode == "live"]
         live_providers = {m.provider for m in live_entries}
-        for provider in self.configured_providers():
+        for provider in configured:
             if provider not in live_providers:
                 missing.append(f"live catalog entry for {provider}")
         incomplete = [
             m.alias
             for m in live_entries
-            if not m.source_url or not m.effective_date or m.pricing_per_million.input <= 0
+            if m.provider in configured and (not m.source_url or not m.effective_date)
         ]
         if incomplete:
-            missing.append(f"complete pricing metadata for {', '.join(incomplete)}")
+            missing.append(f"complete metadata for {', '.join(incomplete)}")
         return {
             "provider_mode": self.provider_mode,
             "configured_providers": self.configured_providers(),

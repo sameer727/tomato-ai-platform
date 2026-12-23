@@ -1,0 +1,36 @@
+# Production Caddyfile with automatic HTTPS (Let's Encrypt) and immediate SSE flushing.
+# Usage: set PUBLIC_DOMAIN in .env and mount with compose.prod.yaml (ports 80/443).
+
+{$PUBLIC_DOMAIN} {
+	encode gzip
+
+	request_body {
+		max_size 2MB
+	}
+
+	handle /v1/* {
+		reverse_proxy gateway:8000 {
+			flush_interval -1
+		}
+	}
+
+	handle /api/eval/* {
+		reverse_proxy control:8001
+	}
+
+	handle /api/admin/* {
+		reverse_proxy control:8001
+	}
+
+	handle /api/agent/* {
+		reverse_proxy refund_agent:8002
+	}
+
+	handle /health/* {
+		reverse_proxy gateway:8000
+	}
+
+	handle {
+		reverse_proxy admin:8080
+	}
+}

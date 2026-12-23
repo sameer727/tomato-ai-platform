@@ -38,6 +38,20 @@ def _openai_endpoint(settings: Settings) -> str:
     return f"{settings.openai_base_url.rstrip('/')}/chat/completions"
 
 
+def _resolve_openai_compat(settings: Settings, provider: str) -> tuple[str, str]:
+    """Resolve endpoint URL and API key for OpenAI-compatible independent providers."""
+    if settings.provider_mode == "simulator":
+        return f"{settings.simulator_base_url.rstrip('/')}/v1/chat/completions", ""
+    mapping = {
+        "openai": (settings.openai_base_url, settings.openai_api_key),
+        "gemini": (settings.gemini_base_url, settings.gemini_api_key),
+        "groq": (settings.groq_base_url, settings.groq_api_key),
+        "cerebras": (settings.cerebras_base_url, settings.cerebras_api_key),
+    }
+    base, key = mapping[provider]
+    return f"{base.rstrip('/')}/chat/completions", key
+
+
 def _anthropic_endpoint(settings: Settings) -> str:
     if settings.provider_mode == "simulator":
         return f"{settings.simulator_base_url.rstrip('/')}/v1/messages"
@@ -183,11 +197,12 @@ async def call_provider_non_stream(
 ) -> NormalizedCompletion:
     headers = dict(extra_headers or {})
     try:
-        if model.provider == "openai":
+        if model.provider in ("openai", "gemini", "groq", "cerebras"):
+            compat_url, compat_key = _resolve_openai_compat(settings, model.provider)
             if settings.provider_mode == "live":
-                if not settings.openai_api_key:
-                    raise UpstreamError(503, "provider_not_configured", "OpenAI adapter has no configured API key.", retryable=False)
-                headers["Authorization"] = f"Bearer {settings.openai_api_key}"
+                if not compat_key:
+                    raise UpstreamError(503, "provider_not_configured", f"{model.provider} adapter has no configured API key.", retryable=False)
+                headers["Authorization"] = f"Bearer {compat_key}"
             payload: dict[str, Any] = {
                 "model": model.upstream_id,
                 "messages": messages,
@@ -209,13 +224,13 @@ async def call_provider_non_stream(
             if response_format is not None:
                 payload["response_format"] = response_format
 
-            resp = await client.post(_openai_endpoint(settings), json=payload, headers=headers, timeout=timeout_seconds)
+            resp = await client.post(compat_url, json=payload, headers=headers, timeout=timeout_seconds)
             if resp.status_code >= 400:
                 retry_after = int(resp.headers["Retry-After"]) if resp.headers.get("Retry-After", "").isdigit() else None
                 raise UpstreamError(
                     resp.status_code,
                     f"upstream_{resp.status_code}",
-                    f"OpenAI upstream returned HTTP {resp.status_code}",
+                    f"{model.provider} upstream returned HTTP {resp.status_code}",
                     retryable=resp.status_code in (429, 500, 502, 503, 504),
                     retry_after=retry_after,
                 )
@@ -225,7 +240,7 @@ async def call_provider_non_stream(
             raw_usage = data.get("usage") or {}
             return NormalizedCompletion(
                 id=data.get("id", f"chatcmpl-{uuid.uuid4().hex[:12]}"),
-                provider="openai",
+                provider=model.provider,
                 model_alias=model.alias,
                 upstream_model=model.upstream_id,
                 content=msg.get("content"),
@@ -331,9 +346,12 @@ async def stream_provider_events(
     completion_id = f"chatcmpl-{request_id}"
 
     try:
-        if model.provider == "openai":
+        if model.provider in ("openai", "gemini", "groq", "cerebras"):
+            compat_url, compat_key = _resolve_openai_compat(settings, model.provider)
             if settings.provider_mode == "live":
-                headers["Authorization"] = f"Bearer {settings.openai_api_key}"
+                if not compat_key:
+                    raise UpstreamError(503, "provider_not_configured", f"{model.provider} adapter has no configured API key.", retryable=False)
+                headers["Authorization"] = f"Bearer {compat_key}"
             payload: dict[str, Any] = {
                 "model": model.upstream_id,
                 "messages": messages,
@@ -354,13 +372,13 @@ async def stream_provider_events(
             if stop is not None:
                 payload["stop"] = stop
 
-            async with client.stream("POST", _openai_endpoint(settings), json=payload, headers=headers, timeout=timeout_seconds) as resp:
+            async with client.stream("POST", compat_url, json=payload, headers=headers, timeout=timeout_seconds) as resp:
                 if resp.status_code >= 400:
                     retry_after = int(resp.headers["Retry-After"]) if resp.headers.get("Retry-After", "").isdigit() else None
                     raise UpstreamError(
                         resp.status_code,
                         f"upstream_{resp.status_code}",
-                        f"OpenAI upstream returned HTTP {resp.status_code}",
+                        f"{model.provider} upstream returned HTTP {resp.status_code}",
                         retryable=resp.status_code in (429, 500, 502, 503, 504),
                         retry_after=retry_after,
                     )

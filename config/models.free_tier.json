@@ -1,0 +1,76 @@
+{
+  "catalog_version": "2026-12-24.free-tier-independent.v1",
+  "usd_inr_default": 84.0,
+  "usd_inr_note": "Optional profile for two genuinely independent free-tier providers (Google Gemini on Google Cloud TPUs + Groq on Groq LPUs, or Cerebras on WSE). Verify active model IDs and per-project quotas in each vendor console before setting PROVIDER_MODE=live.",
+  "models": [
+    {
+      "alias": "support-primary",
+      "provider": "gemini",
+      "upstream_id": "gemini-2.5-flash",
+      "mode": "live",
+      "context_limit": 1048576,
+      "output_cap": 8192,
+      "supports_streaming": true,
+      "supports_tools": true,
+      "supports_json_schema": true,
+      "quality_rank": 88,
+      "latency_seed_ms": 600,
+      "priority": 10,
+      "currency": "USD",
+      "pricing_per_million": {
+        "input": 0.0,
+        "cached_input": 0.0,
+        "output": 0.0
+      },
+      "source_url": "https://ai.google.dev/gemini-api/docs/openai",
+      "effective_date": "2026-12-24",
+      "pricing_note": "Free-tier prototype rate ($0); verify active Flash model ID in Google AI Studio Rate Limit Dashboard before live run. Free tier may train on prompts outside EEA/UK/CH."
+    },
+    {
+      "alias": "support-backup",
+      "provider": "groq",
+      "upstream_id": "openai/gpt-oss-120b",
+      "mode": "live",
+      "context_limit": 131072,
+      "output_cap": 8192,
+      "supports_streaming": true,
+      "supports_tools": true,
+      "supports_json_schema": true,
+      "quality_rank": 86,
+      "latency_seed_ms": 300,
+      "priority": 20,
+      "currency": "USD",
+      "pricing_per_million": {
+        "input": 0.15,
+        "cached_input": 0.075,
+        "output": 0.6
+      },
+      "source_url": "https://console.groq.com/docs/rate-limits",
+      "effective_date": "2026-12-24",
+      "pricing_note": "Groq Free Plan ($0) has org-wide 30 RPM / 1,000 RPD / 8,000 TPM / 200,000 TPD; paid Developer Plan reference shown ($0.15/$0.60 per MTok). Verify active model ID in Groq Console."
+    },
+    {
+      "alias": "support-cerebras",
+      "provider": "cerebras",
+      "upstream_id": "gpt-oss-120b",
+      "mode": "live",
+      "context_limit": 65536,
+      "output_cap": 8192,
+      "supports_streaming": true,
+      "supports_tools": true,
+      "supports_json_schema": false,
+      "quality_rank": 85,
+      "latency_seed_ms": 200,
+      "priority": 30,
+      "currency": "USD",
+      "pricing_per_million": {
+        "input": 0.0,
+        "cached_input": 0.0,
+        "output": 0.0
+      },
+      "source_url": "https://inference-docs.cerebras.ai/openai-compatibility",
+      "effective_date": "2026-12-24",
+      "pricing_note": "Optional alternative to Groq (free trial tier available; confirm active model ID and limits in Cerebras Cloud Console)."
+    }
+  ]
+}

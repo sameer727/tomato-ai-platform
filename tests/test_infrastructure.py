@@ -123,3 +123,25 @@ def test_shared_upstream_host_is_never_reported_as_independent():
         anthropic_base_url="https://api.anthropic.com",
     )
     assert independent.provider_disclosure()["independent_provider_redundancy"] is True
+
+
+def test_free_tier_independent_catalog_profile_loads_and_discloses_independence():
+    from packages.contracts.config import Settings, load_catalog
+
+    cat_path = (ROOT / "config" / "models.free_tier.json").resolve()
+    cat = load_catalog(str(cat_path))
+    live_provs = {m.provider for m in cat.models if m.mode == "live"}
+    assert {"gemini", "groq", "cerebras"} <= live_provs
+
+    s = Settings(
+        provider_mode="live",
+        model_catalog_path=str(cat_path),
+        gemini_api_key="gem-test-only",
+        groq_api_key="grq-test-only",
+    )
+    assert s.configured_providers() == ["gemini", "groq"]
+    disc = s.provider_disclosure()
+    assert disc["shared_upstream_account"] is False
+    assert disc["independent_provider_redundancy"] is True
+    assert s.live_readiness()["live_ready"] is True
+    assert s.validate_startup() == []

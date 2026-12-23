@@ -1,0 +1,39 @@
+# Production Docker Compose override for a single Docker-capable host with HTTPS.
+# Usage:
+#   docker compose -f compose.yaml -f compose.prod.yaml up --build -d
+
+services:
+  edge:
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      PUBLIC_DOMAIN: ${PUBLIC_DOMAIN:?Set PUBLIC_DOMAIN to your DNS hostname}
+    volumes:
+      - ./infra/Caddyfile.prod:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    restart: unless-stopped
+
+  postgres:
+    restart: unless-stopped
+  redis:
+    restart: unless-stopped
+  gateway:
+    restart: unless-stopped
+  control:
+    restart: unless-stopped
+  refund_agent:
+    restart: unless-stopped
+  trace_worker:
+    restart: unless-stopped
+  eval_worker:
+    restart: unless-stopped
+  admin:
+    restart: unless-stopped
+  simulator:
+    restart: unless-stopped
+
+volumes:
+  caddy_data:
+  caddy_config:
