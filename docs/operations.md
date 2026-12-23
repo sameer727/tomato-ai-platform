@@ -18,9 +18,9 @@ Default local admin password: tomato-admin-localoverride via `ADMIN_BOOTSTRAP_PA
 ```bash
 python scripts/bootstrap.py --mode simulator --enable-eval-hooks
 docker compose up --build -d
-docker compose run --rm ops migrate
-docker compose run --rm ops seed
-docker compose run --rm ops check-ready
+docker compose run --rm ops python -m scripts.ops migrate
+docker compose run --rm ops python -m scripts.ops seed
+docker compose run --rm ops python -m scripts.ops check-ready
 python scripts/evaluator_smoke.py http://localhost:8080
 ```
 Services: `postgres` (pgvector/pgvector:pg16, migration mounted at `/docker-entrypoint-initdb.d`), `redis`, `simulator`, `gateway` (only service receiving provider credentials), `control`, `refund_agent`, `trace_worker` (XREADGROUP + XACK + XAUTOCLAIM + DLQ), `eval_worker` (durable job lease), `admin` (built React dist), `edge` (Caddy on :8080 with SSE flush), `ops` (migrate/seed/reset-orders/check-ready/test/test-live/test-ui).

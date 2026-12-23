@@ -91,9 +91,9 @@ Open `http://127.0.0.1:8080` (local demo admin password is in `.env` as `ADMIN_B
 ```bash
 python scripts/bootstrap.py --mode simulator --enable-eval-hooks
 docker compose up --build -d
-docker compose run --rm ops migrate
-docker compose run --rm ops seed
-docker compose run --rm ops check-ready
+docker compose run --rm ops python -m scripts.ops migrate
+docker compose run --rm ops python -m scripts.ops seed
+docker compose run --rm ops python -m scripts.ops check-ready
 python scripts/evaluator_smoke.py http://localhost:8080
 ```
 

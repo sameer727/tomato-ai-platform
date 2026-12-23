@@ -97,9 +97,9 @@ jobs:
           done
           echo "Gateway did not become ready in time"
           exit 1
-      - run: docker compose run --rm ops migrate
-      - run: docker compose run --rm ops seed
-      - run: docker compose run --rm ops check-ready
+      - run: docker compose run --rm ops python -m scripts.ops migrate
+      - run: docker compose run --rm ops python -m scripts.ops seed
+      - run: docker compose run --rm ops python -m scripts.ops check-ready
       - run: python scripts/evaluator_smoke.py http://127.0.0.1:8080 --json-out /tmp/compose_smoke.json && cat /tmp/compose_smoke.json
       - name: Verify restart recovery and persistence
         run: |
@@ -110,7 +110,7 @@ jobs:
             fi
             sleep 2
           done
-          docker compose run --rm ops check-ready
+          docker compose run --rm ops python -m scripts.ops check-ready
           python scripts/evaluator_smoke.py http://127.0.0.1:8080
       - name: Show sanitized diagnostics on failure
         if: failure()

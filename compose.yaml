@@ -2,9 +2,9 @@
 #
 #   python scripts/bootstrap.py --mode simulator --enable-eval-hooks
 #   docker compose up --build -d
-#   docker compose run --rm ops migrate
-#   docker compose run --rm ops seed
-#   docker compose run --rm ops check-ready
+#   docker compose run --rm ops python -m scripts.ops migrate
+#   docker compose run --rm ops python -m scripts.ops seed
+#   docker compose run --rm ops python -m scripts.ops check-ready
 #
 # The gateway is the only service that receives provider credentials.
 
@@ -181,8 +181,7 @@ services:
 
   ops:
     build: .
-    entrypoint: ["python", "-m", "scripts.ops"]
-    command: ["check-ready"]
+    command: ["python", "-m", "scripts.ops", "check-ready"]
     env_file:
       - .env
     environment:
