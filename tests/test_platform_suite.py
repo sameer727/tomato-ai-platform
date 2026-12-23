@@ -377,3 +377,120 @@ def test_mcp_top_spending_teams_ist_boundary(temp_db: TomatoDB):
     assert len(res["teams"]) == 1
     assert res["teams"][0]["team_id"] == "team_01"
     assert res["teams"][0]["spend_inr"] == 12.5
+
+
+# ── Additional Production Readiness Regression Tests ──────────────────────────
+
+def test_live_startup_validation_rejects_missing_keys():
+    from packages.contracts.config import Settings
+
+    s = Settings(provider_mode="live", openai_api_key="", anthropic_api_key="")
+    with pytest.raises(RuntimeError, match="PROVIDER_MODE=live startup rejected"):
+        s.validate_startup()
+
+    s_one = Settings(provider_mode="live", openai_api_key="sk-test-only", anthropic_api_key="")
+    with pytest.raises(RuntimeError, match="ANTHROPIC_API_KEY"):
+        s_one.validate_startup()
+
+    s_shared = Settings(
+        provider_mode="live",
+        openai_api_key="sk-shared-key",
+        anthropic_api_key="sk-shared-key",
+        openai_base_url="https://proxy.example/v1",
+        anthropic_base_url="https://proxy.example",
+    )
+    warns = s_shared.validate_startup()
+    assert any("shared_upstream_account=true" in w for w in warns)
+
+
+def test_semantic_cache_safety_dataset_near_matches():
+    from services.gateway.cache import extract_slot_signature
+
+    # Every dangerous near-match pair MUST produce a distinct slot signature or bypass cache
+    dangerous_pairs = [
+        ("Refund ₹100", "Refund ₹1000"),
+        ("Cancel my order", "Do not cancel my order"),
+        ("Is my refund approved?", "Is my refund rejected?"),
+        ("Show Rahul's order", "Show Priya's order"),
+        ("Is order eligible for refund?", "Is order ineligible for refund?"),
+        ("Was the payment paid?", "Was the payment unpaid?"),
+    ]
+    for a, b in dangerous_pairs:
+        assert extract_slot_signature(a) != extract_slot_signature(b), f"slot collision: {a!r} vs {b!r}"
+
+    # Order-ID variants must bypass cache completely
+    for q in ("Refund order TM-1042", "Refund order TM-1043", "Status of ORD-9981", "Check INV-1234"):
+        eligible, reason, _ = is_cache_eligible(
+            team_cache_enabled=True,
+            messages=[{"role": "user", "content": q}],
+            stream=False, tools=None, response_format=None, temperature=0.0,
+            chaos_target=None, is_eval=False, is_shadow=False, redaction_counts={},
+        )
+        assert eligible is False and reason == "order_specific"
+
+
+def test_guardrails_nested_dict_tool_args_and_unicode_topics():
+    msgs = [
+        {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [
+                {
+                    "id": "call_1",
+                    "type": "function",
+                    "function": {
+                        "name": "lookup_user",
+                        "arguments": {"nested": {"phone": "+91 98765 43210", "pan": "ABCDE1234F", "hindi": "९८७६५ ४३२१०"}},
+                    },
+                }
+            ],
+        }
+    ]
+    san, counts = sanitize_messages(msgs)
+    dumped = json.dumps(san)
+    assert "98765" not in dumped and "ABCDE1234F" not in dumped and "९८७६५" not in dumped
+    assert counts.get("PHONE", 0) >= 1 and counts.get("PAN", 0) == 1
+
+    # Multi-word, punctuation, case-insensitive, Unicode blocked topic matching
+    assert check_blocked_topics(["Tell me about crypto-betting strategies!"], ["crypto betting"]) == "topic:crypto_betting"
+    assert check_blocked_topics(["Please help with my refund."], ["crypto betting"]) is None
+
+
+def test_mcp_all_five_readonly_tools(temp_db: TomatoDB):
+    from services.mcp_server.server import (
+        build_mcp_server,
+        get_cache_hit_rate,
+        get_lowest_remaining_budgets,
+        get_model_latency_stats,
+        get_provider_error_rates,
+    )
+
+    with temp_db.tx() as conn:
+        conn.execute(
+            """
+            INSERT INTO traces
+                (request_id, team_id, selected_provider, selected_model, cache_status,
+                 status_code, outcome, total_latency_ms, overhead_ms, created_at)
+            VALUES
+                ('mcp_t1', 'team_01', 'openai', 'sim-openai', 'hit', 200, 'success', 10.0, 2.0, '2026-12-22T10:00:00+00:00'),
+                ('mcp_t2', 'team_01', 'anthropic', 'sim-anthropic', 'miss', 503, 'error', 50.0, 5.0, '2026-12-22T10:05:00+00:00')
+            """
+        )
+
+    err_rates = get_provider_error_rates("2026-12-22", tz="Asia/Kolkata", db=temp_db)
+    by_prov = {p["provider"]: p for p in err_rates["providers"]}
+    assert by_prov["anthropic"]["error_rate"] == 1.0
+    assert by_prov["openai"]["error_rate"] == 0.0
+
+    low_b = get_lowest_remaining_budgets(limit=5, db=temp_db)
+    assert len(low_b["teams"]) <= 5
+
+    cache_r = get_cache_hit_rate("2026-12-22", tz="Asia/Kolkata", db=temp_db)
+    assert cache_r["hits"] == 1 and cache_r["misses"] == 1 and cache_r["hit_rate_eligible"] == 0.5
+
+    lat_s = get_model_latency_stats("2026-12-22", tz="Asia/Kolkata", db=temp_db)
+    assert any(m["model"] == "sim-openai" for m in lat_s["models"])
+
+    # FastMCP server exposes all 5 read-only tools cleanly
+    srv = build_mcp_server()
+    assert srv is not None

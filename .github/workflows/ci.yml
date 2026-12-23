@@ -71,4 +71,52 @@ jobs:
       - run: python -m scripts.ops migrate
       - run: python -m scripts.ops seed
       - run: python -m scripts.ops check-ready
-      - run: python -m pytest tests/test_postgres_redis_integration.py -q
+      - run: python -m pytest tests/test_postgres_redis_integration.py -v
+
+  docker-compose-smoke:
+    runs-on: ubuntu-latest
+    env:
+      COMPOSE_EMBEDDING_BACKEND: hash-384-fallback
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python scripts/bootstrap.py --mode simulator --enable-eval-hooks
+      - run: docker compose config --quiet
+      - run: docker compose build
+      - run: docker compose up -d
+      - name: Wait for gateway readiness
+        run: |
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8080/health/ready >/tmp/ready.json; then
+              cat /tmp/ready.json
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "Gateway did not become ready in time"
+          exit 1
+      - run: docker compose run --rm ops migrate
+      - run: docker compose run --rm ops seed
+      - run: docker compose run --rm ops check-ready
+      - run: python scripts/evaluator_smoke.py http://127.0.0.1:8080 --json-out /tmp/compose_smoke.json && cat /tmp/compose_smoke.json
+      - name: Verify restart recovery and persistence
+        run: |
+          docker compose restart gateway postgres
+          for i in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:8080/health/ready >/dev/null; then
+              break
+            fi
+            sleep 2
+          done
+          docker compose run --rm ops check-ready
+          python scripts/evaluator_smoke.py http://127.0.0.1:8080
+      - name: Show sanitized diagnostics on failure
+        if: failure()
+        run: |
+          docker compose ps
+          docker compose logs --no-color --tail=80 gateway control refund_agent trace_worker eval_worker edge postgres redis || true
+      - name: Tear down stack
+        if: always()
+        run: docker compose down -v
