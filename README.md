@@ -3,7 +3,7 @@
 Internal OpenAI-compatible LLM gateway built for **40 product teams**, featuring dual-provider failover (**OpenAI** & **Anthropic** wire adapters), atomic INR/token budgeting, semantic caching with slot safety guards, PII & Hindi/Devanagari redaction, JSON schema validation with single-shot repair, immutable prompt registry, 2×2 evaluations, async observability, a responsive 9-page React admin console with continuously animated Tempo headphone-Tomato WebP mascots, and a server-authorized refund agent.
 
 > **Public repository**: https://github.com/sameer727/tomato-ai-platform (`PUBLIC`, created `2026-12-23T17:46:05Z`) · **CI**: GitHub Actions runs `frontend-build`, `backend-tests`, `postgres-redis-integration` (`pgvector/pgvector:pg16` + `redis:7-alpine`), and `docker-compose-smoke`.
-> **Evidence transparency**: All automated tests, evaluator checks, 2×2 evaluations, refund demos, browser checks, and load benchmarks were executed against the **deterministic local provider simulator** (`PROVIDER_MODE=simulator`) — never represented as live OpenAI/Anthropic results. `OPENAI_API_KEY` and `ANTHROPIC_API_KEY` are not configured here, and no external HTTPS hosting account is configured, so live-provider tests (10 skipped) and external deployment remain **blocked**. PostgreSQL + pgvector + Redis + full Docker Compose smoke are verified via GitHub Actions CI.
+> **Evidence transparency**: All automated tests, evaluator checks, 2×2 evaluations, refund demos, browser checks, and load benchmarks were executed against the **deterministic local provider simulator** (`PROVIDER_MODE=simulator`) — never represented as live OpenAI/Anthropic results. `OPENAI_API_KEY` and `ANTHROPIC_API_KEY` are not configured here, and no external HTTPS hosting account is configured, so live-provider tests (10 skipped) and external deployment remain **blocked**. PostgreSQL + pgvector + Redis + full Docker Compose smoke are verified via GitHub Actions CI (all 4 jobs green in run `51411086425`, including Compose restart recovery).
 
 ## Architecture
 
@@ -97,7 +97,7 @@ docker compose run --rm ops python -m scripts.ops check-ready
 python scripts/evaluator_smoke.py http://localhost:8080
 ```
 
-**Status:** Docker Engine is not installed on the local Windows workstation, so full 11-service Compose startup (`docker compose config/build/up`, `ops migrate/seed/check-ready`, `evaluator_smoke.py`, and restart recovery) and real `pgvector/pgvector:pg16` + `redis:7-alpine` integration tests execute automatically in **GitHub Actions CI** (`.github/workflows/ci.yml`).
+**Status:** Docker Engine is not installed on the local Windows workstation, so full 11-service Compose startup (`docker compose config/build/up`, `ops migrate/seed/check-ready`, `evaluator_smoke.py`, and restart recovery) and real `pgvector/pgvector:pg16` + `redis:7-alpine` integration tests execute in **GitHub Actions CI** (`.github/workflows/ci.yml`). All 4 CI jobs passed in run [`51411086425`](https://github.com/sameer727/tomato-ai-platform/actions/runs/51411086425), including restart recovery after PostgreSQL was restarted (automatic PostgreSQL reconnect fix in `23a5b4b`).
 
 ## Configuration (`.env.example`)
 

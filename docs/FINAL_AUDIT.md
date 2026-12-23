@@ -241,3 +241,16 @@ Feature-specific evidence already in automated suites:
   1. `OPENAI_API_KEY` and `ANTHROPIC_API_KEY` are empty/unset → live provider tests (`tests/test_live_providers.py`, 10 tests) remain skipped.
   2. External HTTPS deployment hosting account/URL/TLS secrets are not configured (and Docker Engine is not installed locally; Compose/Postgres/Redis runtime is verified via GitHub Actions CI instead).
   3. Assignment unlock timestamp is not present in the workspace to compare against repository `createdAt` (`2026-12-23T17:46:05Z`).
+
+
+## 13. Full Compose CI green + PostgreSQL restart recovery
+
+- **CI run [`51411086425`](https://github.com/sameer727/tomato-ai-platform/actions/runs/51411086425) PASSED all 4 jobs on commit `23a5b4b`**:
+  - `frontend-build`: success
+  - `backend-tests`: success
+  - `postgres-redis-integration`: success
+  - `docker-compose-smoke`: success — full 11-service Compose build/up, PostgreSQL + pgvector + Redis migrate/seed/check-ready, evaluator smoke, `docker compose restart gateway postgres`, persistent-volume recovery, and repeat evaluator smoke.
+- **Genuine recovery defect fixed (`23a5b4b`)**: after PostgreSQL restarted, the control service held a dead psycopg connection and returned HTTP 500 on `/api/eval/team` (`psycopg.errors.AdminShutdown`). `TomatoDB` now detects closed/broken sockets, reconnects once on `BEGIN`/read preflight failure, and the Compose restart-recovery sequence passes.
+- **Ops command fix (`7e0a7f1`)**: `docker compose run --rm ops python -m scripts.ops <command>` is supported explicitly (removed reliance on async/ignored entrypoint behavior).
+- **Evidence**: `artifacts/evidence/ci_run_51411086425.json`.
+- Remaining blockers unchanged: live OpenAI/Anthropic keys (no official keys configured; FreePi is optional shared-account only), external HTTPS hosting/TLS, assignment unlock timestamp.
