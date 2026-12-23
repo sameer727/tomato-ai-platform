@@ -31,3 +31,6 @@ data/
 *.log
 .DS_Store
 Thumbs.db
+
+# Temporary Playwright video workdir
+artifacts/ui/motion/_video/
