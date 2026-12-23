@@ -1,111 +1,149 @@
 # Tomato AI Platform
 
-Internal OpenAI-compatible LLM gateway built for **40 product teams**, featuring dual-provider failover (**OpenAI** & **Anthropic**), atomic INR/token budgeting, semantic caching with slot safety guards, PII & Hindi/Devanagari redaction, JSON schema validation with single-shot repair, immutable prompt registry, 2×2 evaluations, async observability, a responsive React admin console, and a server-authorized refund agent.
+Internal OpenAI-compatible LLM gateway built for **40 product teams**, featuring dual-provider failover (**OpenAI** & **Anthropic**), atomic INR/token budgeting, semantic caching with slot safety guards, PII & Hindi/Devanagari redaction, JSON schema validation with single-shot repair, immutable prompt registry, 2×2 evaluations, async observability, a responsive 9-page React admin console with a 3D Tomato hero, and a server-authorized refund agent.
 
-> **Evaluation transparency**: All automated checks, smoke tests, 2×2 evals, and load benchmarks below were executed against the **deterministic local provider simulator** (`PROVIDER_MODE=simulator`) because `OPENAI_API_KEY` and `ANTHROPIC_API_KEY` were not present in the build environment. No live provider responses, live deployments, or fabricated metrics are claimed.
+> **Evaluation transparency**: Every automated test, smoke check, 2×2 evaluation and load benchmark below was executed against the **deterministic local provider simulator** (`PROVIDER_MODE=simulator`) because `OPENAI_API_KEY` and `ANTHROPIC_API_KEY` are not configured in this environment. Docker is not installed on this machine, so Compose/PostgreSQL/Redis configuration is implemented and statically checked but **not runtime-verified here**. No live provider, live deployment, or Postgres runtime claim is made.
 
 ## Architecture
 
 ```mermaid
 flowchart TD
-    C["Product Team Client / OpenAI SDK"] --> E["Single-Origin Edge (:8080)"]
-    U["Admin Console (React + TS)"] --> E
+    C["Team client / OpenAI SDK"] --> E["Public edge (Caddy -> :8080, or single-origin edge app)"]
+    U["Admin UI (React + TS)"] --> E
     E --> G["Gateway (/v1/*)"]
     E --> A["Control API (/api/admin/*, /api/eval/*)"]
-    E --> R["Refund Agent (/api/agent/*)"]
+    E --> R["Refund agent (/api/agent/*)"]
     R --> G
-    G --> P1["OpenAI / Simulator"]
-    G --> P2["Anthropic / Simulator"]
-    G --> D[("SQLite WAL (local) / Postgres + pgvector (Docker)")]
-    A --> D
-    G -.-> B["Bounded Async Trace Queue (put_nowait)"]
-    B --> W["Background Batch Writer"]
+    G --> P1["OpenAI adapter / simulator"]
+    G --> P2["Anthropic adapter / simulator"]
+    G --> D[("SQLite WAL (local) / PostgreSQL + pgvector (Compose)")]
+    G --> L[("In-process atomic RPM / Redis Lua RPM + breaker")]
+    G -.-> B["Bounded non-blocking trace queue"]
+    B --> S["Redis Streams (Compose) or SQL batch writer (local)"]
+    S --> W["Trace worker"]
     W --> D
+    A --> D
+    A --> J["Eval worker"]
 ```
 
-## Quick Start (Zero-Docker Local)
+## Quick Start (zero-Docker local)
 
 ```powershell
-# 1. Install dependencies
+# 1. Install Python dependencies
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 
-# 2. Bootstrap local .env (generates random secrets, enables eval hooks)
-.\.venv\Scripts\python.exe scripts/bootstrap.py --mode simulator --enable-eval-hooks
+# 2. Bootstrap local .env (generates random secrets; enables evaluator hooks)
+.\.venv\Scripts\python.exe scripts\bootstrap.py --mode simulator --enable-eval-hooks
 
-# 3. Build Admin Console
-cd apps/admin && npm install && npm run build && cd ../..
+# 3. Build the 9-page admin console
+cd apps/admin && npm install && npm run build && cd ..\..
 
-# 4. Start simulator + single-origin edge server
+# 4. Start simulator + single-origin edge app (UI + gateway + control + agent)
 .\.venv\Scripts\python.exe -m uvicorn services.simulator.app:app --host 127.0.0.1 --port 8005
 .\.venv\Scripts\python.exe -m uvicorn services.edge.app:app --host 127.0.0.1 --port 8080
 ```
 
-Open `http://127.0.0.1:8080` (default local admin password: `tomato-admin-local`).
+Open `http://127.0.0.1:8080` (local demo admin password: `tomato-admin-local`, override with `ADMIN_BOOTSTRAP_PASSWORD`).
 
-## Docker Compose (PostgreSQL + pgvector + Redis + Caddy)
+## Docker Compose (PostgreSQL + pgvector + Redis + Caddy + workers)
+
+`compose.yaml` defines **postgres (pgvector/pgvector:pg16)**, **redis**, **simulator**, **gateway**, **control**, **refund_agent**, **trace_worker**, **eval_worker**, **admin**, **edge (Caddy)** and **ops**. Only the gateway service receives provider credentials. The Dockerfile is multi-stage (Node builds the admin console, Python installs `requirements.txt` + `requirements-prod.txt` with psycopg/redis/fastembed).
 
 ```bash
 python scripts/bootstrap.py --mode simulator --enable-eval-hooks
-docker compose --profile simulator up --build -d
+docker compose up --build -d
+docker compose run --rm ops migrate
+docker compose run --rm ops seed
+docker compose run --rm ops check-ready
+python scripts/evaluator_smoke.py http://localhost:8080
 ```
+
+Local verification commands (work without Docker):
+
+```bash
+.venv/Scripts/python.exe -m pytest -q
+.venv/Scripts/python.exe scripts/fix_encoding.py
+.venv/Scripts/python.exe scripts/evaluator_smoke.py http://127.0.0.1:8080
+.venv/Scripts/python.exe scripts/e2e_verify.py
+cd apps/admin && node scripts/verify-ui.mjs
+```
+
+> **Docker status**: `docker` and `docker compose` are not available in this environment, so the Compose stack, psycopg PostgreSQL adapter, pgvector query path and Redis Streams worker were **not** run here. They are implemented and covered by static unit checks (`tests/test_infrastructure.py`). The SQLite + memory mode is the fully exercised local path.
 
 ## Public Evaluator Contract
 
 When `TOMATO_EVAL_HOOKS=true`:
-- `POST /api/eval/team` — accepts empty body, `{}`, or subset of `rpm`, `budget_inr`, `blocked_topics` → returns `{"api_key":"..."}` with `Cache-Control: no-store`.
-- `GET /api/eval/providers` → returns `{"providers":["openai","anthropic"]}`.
-- `POST /v1/chat/completions` — Bearer key auth, OpenAI JSON & SSE streaming, tool-call round trips.
-- `X-Tomato-Chaos: fail-provider=<name>` — request-local injected failure with zero upstream I/O, zero cost, and zero breaker penalty.
+- `POST /api/eval/team` — accepts empty body, `{}`, or subset of `rpm`, `budget_inr`, `blocked_topics` → HTTP 200 `{"api_key":"..."}` with `Cache-Control: no-store`.
+- `GET /api/eval/providers` → `{"providers":["openai","anthropic"]}` from configured adapters.
+- `POST /v1/chat/completions` — Bearer key auth, OpenAI JSON & SSE streaming, tool-call round trips, diagnostic headers `X-Request-Id`, `X-Tomato-Provider`, `X-Tomato-Cache`, `X-Tomato-Fallback`.
+- `X-Tomato-Chaos: fail-provider=<name>` — request-local injected failure with zero upstream I/O, zero cost, zero breaker penalty, cache bypass and never forwarded upstream.
 
-When `TOMATO_EVAL_HOOKS=false`, both hook routes return HTTP 404 and the chaos header is ignored.
+When `TOMATO_EVAL_HOOKS=false`, both hook routes return 404 and the chaos header is ignored. Unknown/`"auto"` models route through the team policy and never reach upstream as a raw string.
 
-## Executed Verification Summary (`2026-12-22`)
+## Admin Console & 3D Tomato Hero
+
+- 9 pages: Overview, Playground, Analytics, Teams & API Keys, Routing & Providers, Prompt Registry, Evaluations, Traces, Refund Agent.
+- The Overview hero uses the supplied 1122×1402 PNG at `apps/admin/public/tomato-hero-3d.png` (served as `/tomato-hero-3d.png`, SHA-256 `a3f6845377243fdbe32570265e03a232924097b0902fbf01e1f53e3393caf975`) with the original SVG kept only as a load-failure fallback.
+- `apps/admin/scripts/verify-ui.mjs` sweeps **9 pages × 6 widths = 54 checks** for horizontal overflow and encoding mojibake, runs `verifyTomatoHero` at all six widths, and separately intercepts the PNG with 404 in a fresh context to prove the SVG fallback renders once without retry loops.
+- Screenshots: `artifacts/ui/desktop-*.png`, `artifacts/ui/home-{360,390,768,1024,1440,1920}.png`, report in `artifacts/ui/verify.json`.
+
+## Executed Verification Summary (2026-12-23, simulator mode)
 
 | Check | Command | Result |
 | --- | --- | --- |
-| Unit & concurrency suite | `.\.venv\Scripts\python.exe -m pytest -v` | **15 passed** in 1.15s (includes ₹1 / 20-thread race, circuit breaker, Hindi PII, semantic cache, refund idempotency, MCP IST boundary) |
-| Evaluator smoke test | `.\.venv\Scripts\python.exe scripts/evaluator_smoke.py http://127.0.0.1:8080` | **Passed** (`Public contract smoke checks passed for openai, anthropic`) |
-| E2E M4/M5/M6/M8 suite | `.\.venv\Scripts\python.exe scripts/e2e_verify.py` | **Passed** (`E2E_VERIFICATION_OK`; cache hit/miss, schema repair 200/502, 2×2 eval, TM-1042 chaos failover + refund replay) |
-| Admin UI production build | `cd apps/admin && npm run build` | **Passed** (`dist/assets/index-D1pg-SLr.js` 176.96 kB, 0 TS errors) |
+| Python suite (unit, HTTP contract, concurrency, infra) | `.venv/Scripts/python.exe -m pytest -q` | **77 passed, 8 skipped** (live tests skipped: no credentials) |
+| Encoding scan | `.venv/Scripts/python.exe scripts/fix_encoding.py` | `files repaired: 0 / residual: 0` |
+| Evaluator smoke test | `.venv/Scripts/python.exe scripts/evaluator_smoke.py http://127.0.0.1:8080` | **Passed** (`Public contract smoke checks passed for openai, anthropic`) |
+| E2E M4/M5/M6/M8 suite | `.venv/Scripts/python.exe scripts/e2e_verify.py` | **Passed** (`E2E_VERIFICATION_OK`) |
+| Admin production build | `cd apps/admin && npm run build` | **Passed** (0 TS errors) |
+| Browser sweep | `cd apps/admin && node scripts/verify-ui.mjs` | **54/54** overflow checks pass, **6/6** hero PNG checks pass, fallback OK, 0 console errors, 0 server failures, 0 mojibake |
+| Live provider suite | `pytest tests/test_live_providers.py -m live` | **Skipped / blocked** — `OPENAI_API_KEY` and `ANTHROPIC_API_KEY` missing |
 
-### 2×2 Evaluation Results (Simulator Mode, `ds_support_triage_v1`, 20 cases/cell)
+### 2×2 Evaluation Results (simulator, `ds_support_triage_v1`, 20 cases/cell)
 
 Exported to [latest_simulator_eval.json](artifacts/evals/latest_simulator_eval.json):
 
 | Prompt | Model | Correct / N | Accuracy | Failures | p50 / p95 ms | Total ₹ |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| v1 | `sim-openai` | 16 / 20 | 80.0% | 0 | 14.6 / 17.4 | ₹0.1972 |
-| v2 | `sim-openai` | 17 / 20 | 85.0% | 0 | 15.4 / 17.8 | ₹0.3484 |
-| v1 | `sim-anthropic` | 15 / 20 | 75.0% | 0 | 14.8 / 34.4 | ₹0.2465 |
-| v2 | `sim-anthropic` | 17 / 20 | 85.0% | 0 | 16.3 / 20.7 | ₹0.4355 |
+| v1 | `sim-openai` | 16 / 20 | 80.0% | 0 | 19.4 / 22.1 | ₹0.1972 |
+| v2 | `sim-openai` | 17 / 20 | 85.0% | 0 | 18.5 / 22.8 | ₹0.3484 |
+| v1 | `sim-anthropic` | 15 / 20 | 75.0% | 0 | 18.9 / 37.0 | ₹0.2465 |
+| v2 | `sim-anthropic` | 17 / 20 | 85.0% | 0 | 19.3 / 23.3 | ₹0.4355 |
 
-### Load Test Results — G2 (50 Concurrent Streams, Simulator Mode)
+### Load Test Results — G2 (50 concurrent streams, simulator, 500 measured streams/run)
 
-Exported to [latest_simulator.json](artifacts/load/latest_simulator.json):
+Four edge workers (`uvicorn --workers 4`), Windows 11, 12 logical CPUs, Python 3.13.14, simulator delay 80 ms + 2 ms/chunk, 20-stream warm-up wave before measurement. Raw sample files: `artifacts/load/run{1,2,3}_simulator_samples.json`; summaries: `run{1,2,3}_simulator.json`.
 
-| Run | Upstream | Peak concurrent | Completed / attempted | Server `overhead_ms` p50 / p95 | Client TTFT p95 | Errors | Verdict |
-| --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
-| Baseline (SQLite, 1 worker) | Simulator (80ms delay) | 50 | 500 / 500 | 18.52 / 139.36 ms | 3805.25 ms | 0 | **MISS** (>50 ms target) |
-| Live | Real APIs | — | — | — | — | — | Pending API keys |
+| Run | Upstream | Peak concurrent | Completed / attempted | First-content overhead p50 / p95 | Full-stream overhead p50 / p95 | Client TTFT p95 | Errors | Verdict |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| 1 | Simulator | 50 | 500 / 500 | 33.77 / 84.25 ms | 31.13 / 82.89 ms | 750.15 ms | 0 | **MISS** (>50 ms target) |
+| 2 | Simulator | 50 | 500 / 500 | 36.51 / 75.98 ms | 33.58 / 73.97 ms | 603.64 ms | 0 | **MISS** |
+| 3 | Simulator | 50 | 500 / 500 | 36.38 / 87.18 ms | 33.51 / 84.02 ms | 646.77 ms | 0 | **MISS** |
+| Live | Real APIs | — | — | — | — | — | — | Pending API keys and Docker/Postgres |
 
-**Measured bottleneck**: Single-process synchronous SQLite `BEGIN IMMEDIATE` reservation/settlement locks serialize concurrent bursts on one event loop. Moving to PostgreSQL (`asyncpg` pool) + Redis Lua RPM scripts + multiple workers is the documented remediation path.
+**Measured bottleneck**: the local SQLite single-writer budget/ledger path plus 50-way single-event-loop local CPU work. p50 is under 50 ms (33–37 ms) and 500/500 streams complete with zero errors, but p95 is 76–87 ms. The p95 tail is caused by serialized SQLite write transactions (`BEGIN IMMEDIATE` reservations/settlements) across workers contending for the same database file; the Compose PostgreSQL + Redis path is the intended remediation but could not be executed here because Docker is unavailable. Earlier single-worker and 6/8-worker runs are retained in `artifacts/load/run_6workers_simulator.json` (p95 ≈ 76 ms; 8-worker SQLite showed cross-process lock spikes).
 
-## Signature Refund Demo Evidence (Simulator Mode)
+## Signature Refund Demo Evidence (simulator mode)
 
 Saved in [simulator_refund_demo.json](artifacts/live/simulator_refund_demo.json):
-- `chaos_fail_provider: "openai"` triggered failover to **Anthropic** (`fallback: true`).
-- Anthropic tool calling invoked `get_order("TM-1042")` → `check_refund_eligibility("TM-1042")`.
-- Confirming once recorded **one** ₹349 refund (`RCPT-TM-1042-9F39DC`). Replaying the confirmation returned `idempotent_replay: true` with the same receipt.
+- `chaos_fail_provider: "openai"` on the preferred provider produced failover to **Anthropic** (`fallback: true`), trace `req_e50563c2373d4caa`.
+- Anthropic tool loop invoked `get_order("TM-1042")` → `check_refund_eligibility("TM-1042")`, phone number redacted before upstream.
+- Confirming once recorded **one** ₹349 refund (`RCPT-TM-1042-B2EC46`); replay returned `idempotent_replay: true` with the same receipt.
 
-## Remaining Items Requiring Credentials / External Setup
+## Remaining Blockers / Configuration Needed
 
-1. **Live Provider Verification**: Set `PROVIDER_MODE=live`, `OPENAI_API_KEY`, and `ANTHROPIC_API_KEY` in `.env`, then re-run `scripts/evaluator_smoke.py`, `scripts/e2e_verify.py`, and live 2×2 evals.
-2. **External HTTPS Deployment**: Deploy `compose.yaml` + `infra/Caddyfile` to a host with Postgres+pgvector and Redis, keeping `TOMATO_EVAL_HOOKS=true` during the grading window only.
-3. **Public GitHub Repo**: Local git history is initialized; publish with `gh repo create` once you confirm the repository name and unlock timestamp.
+1. **Live provider verification** — set `PROVIDER_MODE=live`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` (and review `config/models.json` live IDs/pricing), then run:
+   `.venv/Scripts/python.exe -m scripts.ops check-ready --require-live` and `.venv/Scripts/python.exe -m pytest tests/test_live_providers.py -m live`.
+2. **Docker stack runtime verification** — install Docker Desktop/Engine, then run `docker compose up --build -d`, migrate/seed/check-ready and repeat smoke/load tests against Postgres + Redis. The PostgreSQL adapter, pgvector query path, Redis rate limiter, Redis Streams publisher/consumer and worker entrypoints are implemented but unverified at runtime.
+3. **Public GitHub repository** — local git history exists (2 commits plus uncommitted work); `gh` CLI is installed but no repository has been created/pushed, and the assignment unlock timestamp/repo `created_at` must be confirmed before publishing. Never commit `.env`.
+4. **External HTTPS deployment** — compose + Caddyfile ready; requires a host and domain/TLS. Keep `TOMATO_EVAL_HOOKS=true` only for the grading window.
+5. **G2 50 ms target** — currently MISS at p95 on SQLite (see table). Needs Postgres + Redis runtime to verify the remediation.
 
 ## Documentation Index
 
-- [Acceptance Matrix](docs/acceptance.md)
-- [Architecture Decisions](docs/decisions.md)
-- [Operations Runbook](docs/operations.md)
+- [Assignment brief](docs/assignment.md)
+- [Acceptance matrix](docs/acceptance.md)
+- [Architecture decisions](docs/decisions.md)
+- [Operations runbook](docs/operations.md)
+- [Antigravity hero prompt](docs/antigravity-home-prompt.md)

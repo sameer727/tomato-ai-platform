@@ -27,7 +27,10 @@ def rank_candidates(
     usd_inr: float = 84.0,
     require_tools: bool = False,
     require_streaming: bool = False,
+    require_json_schema: bool = False,
+    required_context_tokens: int = 0,
     strict_model_pin: bool = False,
+    pinned_model: str | None = None,
     latency_stats: dict[str, float] | None = None,
 ) -> tuple[list[ModelCatalogEntry], list[dict[str, str]]]:
     """Filter and rank model candidates according to policy.
@@ -43,8 +46,17 @@ def rank_candidates(
         (m for m in models if requested_model in (m.alias, m.upstream_id)),
         None,
     )
+    if strict_model_pin and pinned_model:
+        # Internal eval jobs may pin a model; any other requested name is not eligible.
+        known_match = next((m for m in models if pinned_model in (m.alias, m.upstream_id)), None)
+        if known_match is None:
+            exclusions.append({"model": pinned_model, "reason": "unknown_pin"})
+            return [], exclusions
 
     for m in models:
+        if strict_model_pin and known_match and m.alias != known_match.alias:
+            exclusions.append({"model": m.alias, "reason": "strict_pin"})
+            continue
         if m.provider not in allowed_set:
             exclusions.append({"model": m.alias, "reason": "provider_not_allowed"})
             continue
@@ -54,8 +66,11 @@ def rank_candidates(
         if require_streaming and not m.supports_streaming:
             exclusions.append({"model": m.alias, "reason": "streaming_unsupported"})
             continue
-        if strict_model_pin and known_match and m.alias != known_match.alias:
-            exclusions.append({"model": m.alias, "reason": "strict_pin"})
+        if require_json_schema and not m.supports_json_schema:
+            exclusions.append({"model": m.alias, "reason": "json_schema_unsupported"})
+            continue
+        if required_context_tokens and required_context_tokens > m.context_limit:
+            exclusions.append({"model": m.alias, "reason": "context_limit_exceeded"})
             continue
         eligible.append(m)
 
@@ -65,20 +80,20 @@ def rank_candidates(
     order_map = {p: i for i, p in enumerate(provider_order or [])}
     latency_stats = latency_stats or {}
 
-    def _cost_key(m: ModelCatalogEntry) -> tuple[float, int]:
+    def _cost_key(m: ModelCatalogEntry) -> tuple[float, int, int]:
         u = NormalizedUsage(
             prompt_tokens=estimated_input_tokens,
             completion_tokens=expected_output_tokens,
             total_tokens=estimated_input_tokens + expected_output_tokens,
             estimated=True,
         )
-        return (compute_cost_inr(u, m.pricing_per_million.model_dump(), usd_inr, m.currency), m.priority)
+        return (compute_cost_inr(u, m.pricing_per_million.model_dump(), usd_inr, m.currency), m.priority, order_map.get(m.provider, 99))
 
-    def _latency_key(m: ModelCatalogEntry) -> tuple[float, int]:
-        return (latency_stats.get(m.alias, float(m.latency_seed_ms)), m.priority)
+    def _latency_key(m: ModelCatalogEntry) -> tuple[float, int, int]:
+        return (latency_stats.get(m.alias, float(m.latency_seed_ms)), m.priority, order_map.get(m.provider, 99))
 
-    def _quality_key(m: ModelCatalogEntry) -> tuple[int, int]:
-        return (-m.quality_rank, m.priority)
+    def _quality_key(m: ModelCatalogEntry) -> tuple[int, int, int]:
+        return (-m.quality_rank, m.priority, order_map.get(m.provider, 99))
 
     if policy == "fastest":
         eligible.sort(key=_latency_key)
@@ -86,10 +101,6 @@ def rank_candidates(
         eligible.sort(key=_quality_key)
     else:
         eligible.sort(key=_cost_key)
-
-    # If a team configured an explicit preferred provider order, honor it as a tie-breaker/boost
-    if provider_order and not strict_model_pin:
-        eligible.sort(key=lambda m: order_map.get(m.provider, 99))
 
     # If caller explicitly named a known, allowed model, put it first while keeping fallback behind it
     if known_match and not strict_model_pin and known_match in eligible:

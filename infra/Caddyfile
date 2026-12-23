@@ -1,31 +1,35 @@
 {
-  auto_https off
+	auto_https off
 }
 
 :8080 {
-  request_body {
-    max_size 2MB
-  }
+	request_body {
+		max_size 2MB
+	}
 
-  handle /v1/* {
-    reverse_proxy gateway:8000 {
-      flush_interval -1
-    }
-  }
+	handle /v1/* {
+		reverse_proxy gateway:8000 {
+			flush_interval -1
+		}
+	}
 
-  handle /api/eval/* {
-    reverse_proxy control:8001
-  }
+	handle /api/eval/* {
+		reverse_proxy control:8001
+	}
 
-  handle /api/admin/* {
-    reverse_proxy control:8001
-  }
+	handle /api/admin/* {
+		reverse_proxy control:8001
+	}
 
-  handle /api/agent/* {
-    reverse_proxy refund_agent:8002
-  }
+	handle /api/agent/* {
+		reverse_proxy refund_agent:8002
+	}
 
-  handle {
-    reverse_proxy admin:80
-  }
+	handle /health/* {
+		reverse_proxy gateway:8000
+	}
+
+	handle {
+		reverse_proxy admin:8080
+	}
 }

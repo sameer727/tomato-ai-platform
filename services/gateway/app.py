@@ -1,13 +1,22 @@
-"""Tomato AI Platform Gateway FastAPI app (/v1/chat/completions, /v1/models, health)."""
+"""Tomato AI Platform Gateway: OpenAI-compatible /v1/chat/completions with failover.
+
+Hot-path rules enforced here:
+* Every blocking SQLite call runs in a worker thread so the event loop stays free.
+* Reservations/settlement are short transactions; no DB lock is held across provider I/O.
+* Telemetry is offered to a bounded queue with ``put_nowait`` and never awaited.
+"""
 from __future__ import annotations
 
 import asyncio
+import functools
 import json
+from concurrent.futures import ThreadPoolExecutor
+import os
 import random
 import time
 import uuid
 from contextlib import asynccontextmanager
-from typing import Any, AsyncIterator
+from typing import Any, AsyncIterator, Awaitable, Callable, TypeVar
 
 import httpx
 from fastapi import FastAPI, Request
@@ -36,16 +45,20 @@ from services.gateway.breaker import CircuitBreaker
 from services.gateway.cache import (
     build_scope_hash,
     is_cache_eligible,
-    lookup_cache,
-    store_cache,
+    lookup_cache_async,
+    response_is_cache_safe,
+    store_cache_async,
 )
+from services.gateway.embeddings import get_embedder
 from services.gateway.guardrails import (
     check_blocked_topics,
     render_prompt_template,
     sanitize_messages,
+    sanitize_tools,
     validate_json_response_format,
+    validate_tool_schemas,
 )
-from services.gateway.limits import SlidingWindowRateLimiter
+from services.gateway.limits import RateLimiter, build_rate_limiter
 from services.gateway.providers import (
     UpstreamError,
     call_provider_non_stream,
@@ -54,34 +67,55 @@ from services.gateway.providers import (
 from services.gateway.routing import assign_ab_variant, rank_candidates
 from services.gateway.telemetry import AsyncTracePipeline
 
-_rate_limiter = SlidingWindowRateLimiter(window_seconds=60.0)
+T = TypeVar("T")
+
 _breaker = CircuitBreaker()
 _http_client: httpx.AsyncClient | None = None
 _trace_pipeline: AsyncTracePipeline | None = None
-
-
-def get_rate_limiter() -> SlidingWindowRateLimiter:
-    return _rate_limiter
+_rate_limiter: RateLimiter | None = None
 
 
 def get_breaker() -> CircuitBreaker:
     return _breaker
 
 
+def get_rate_limiter() -> RateLimiter:
+    global _rate_limiter
+    if _rate_limiter is None:
+        _rate_limiter = build_rate_limiter()
+    return _rate_limiter
+
+
 def get_trace_pipeline(db: TomatoDB | None = None) -> AsyncTracePipeline:
     global _trace_pipeline
     if _trace_pipeline is None:
         settings = get_settings()
-        _trace_pipeline = AsyncTracePipeline(db or get_db(), maxsize=settings.trace_buffer_size, batch_size=settings.trace_batch_size)
+        _trace_pipeline = AsyncTracePipeline(
+            db or get_db(),
+            maxsize=settings.trace_buffer_size,
+            batch_size=settings.trace_batch_size,
+            redis_url=settings.redis_url if settings.redis_backend == "redis" else None,
+        )
     return _trace_pipeline
 
 
 def get_http_client() -> httpx.AsyncClient:
     global _http_client
     if _http_client is None:
-        limits = httpx.Limits(max_connections=200, max_keepalive_connections=100)
+        limits = httpx.Limits(max_connections=400, max_keepalive_connections=200)
         _http_client = httpx.AsyncClient(limits=limits)
     return _http_client
+
+
+# One dedicated worker for repository calls: SQLite writes are serialized anyway, and a
+# single-threaded executor avoids GIL/connection-lock thrash under 50-way concurrency.
+_db_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="gateway-db")
+
+
+async def run_blocking(fn: Callable[..., T], *args: Any, **kwargs: Any) -> T:
+    """Run a blocking repository helper off the event loop (dedicated DB worker)."""
+    loop = asyncio.get_running_loop()
+    return await loop.run_in_executor(_db_executor, functools.partial(fn, *args, **kwargs))
 
 
 def _parse_chaos_header(header_val: str | None, enabled: bool) -> str | None:
@@ -121,6 +155,11 @@ def _authenticate_key(db: TomatoDB, auth_header: str | None, pepper: str) -> tup
         team_row = conn.execute("SELECT * FROM teams WHERE id = ?", (key_row["team_id"],)).fetchone()
         if team_row is None:
             raise TomatoError(401, "invalid_api_key", "Associated team no longer exists.", error_type="authentication_error")
+        if team_row["expires_at"] is not None and str(team_row["expires_at"]) < utc_now_iso():
+            raise TomatoError(401, "invalid_api_key", "This evaluation team has expired.", error_type="authentication_error")
+        scopes = json.loads(key_row["scopes_json"] or "[]")
+        if "chat" not in scopes:
+            raise TomatoError(403, "access_denied", "This API key is not authorized for chat completions.", error_type="permission_error")
         return dict(key_row), dict(team_row)
 
 
@@ -147,6 +186,38 @@ def _resolve_prompt(
         return slug, ver_num, rendered
 
 
+def _touch_key(db: TomatoDB, key_id: str) -> None:
+    with db.tx() as conn:
+        conn.execute("UPDATE api_keys SET last_used_at = ? WHERE id = ?", (utc_now_iso(), key_id))
+
+
+def _touch_key_and_load_routing(db: TomatoDB, key_id: str, team_id: str, route_name: str) -> dict[str, Any]:
+    del key_id  # last_used_at is updated in the settlement transaction (off the admission hot path)
+    with db.read() as conn:
+        rp = conn.execute(
+            """
+            SELECT * FROM route_policies
+            WHERE team_id = ? AND route_name = ? AND is_active = 1
+            ORDER BY revision DESC LIMIT 1
+            """,
+            (team_id, route_name),
+        ).fetchone()
+        exp = conn.execute(
+            "SELECT * FROM ab_experiments WHERE team_id = ? AND active = 1 LIMIT 1",
+            (team_id,),
+        ).fetchone()
+    return {"route": dict(rp) if rp else None, "ab_experiment": dict(exp) if exp else None}
+
+
+def _authenticate_and_route(
+    db: TomatoDB, auth_header: str | None, pepper: str, route_name: str
+) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
+    """Single executor task for auth + route policy lookup (keeps the hot path short)."""
+    key_row, team_row = _authenticate_key(db, auth_header, pepper)
+    routing = _touch_key_and_load_routing(db, str(key_row["id"]), str(team_row["id"]), route_name)
+    return key_row, team_row, routing
+
+
 async def _run_shadow_sample(
     db: TomatoDB,
     primary_req_id: str,
@@ -158,12 +229,12 @@ async def _run_shadow_sample(
     primary_latency_ms: float,
     primary_cost_inr: float,
 ) -> None:
-    """G3: Best-effort background shadow call. Never affects the primary response."""
+    """G3: best-effort background shadow call. Never affects the primary response."""
     settings = get_settings()
     t0 = time.monotonic()
-    failed = False
     shadow_cost = 0.0
-    agreement = False
+    agreement = 0
+    failed = 0
     try:
         comp = await call_provider_non_stream(
             get_http_client(),
@@ -175,35 +246,28 @@ async def _run_shadow_sample(
         )
         from packages.contracts.models import compute_cost_inr
 
-        catalog = load_catalog(settings.model_catalog_path)
-        shadow_cost = compute_cost_inr(comp.usage, shadow_model.pricing_per_million.model_dump(), settings.usd_inr, shadow_model.currency)
-        agreement = (comp.content or "").strip().lower() == primary_content.strip().lower()
-        with db.tx() as conn:
-            conn.execute(
-                """
-                INSERT INTO shadow_comparisons (
-                    id, request_id, team_id, primary_provider, shadow_provider,
-                    primary_latency_ms, shadow_latency_ms, primary_cost_inr,
-                    shadow_cost_inr, exact_agreement, shadow_failed, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    f"shd_{uuid.uuid4().hex[:12]}",
-                    primary_req_id,
-                    team_id,
-                    primary_model.provider,
-                    shadow_model.provider,
-                    primary_latency_ms,
-                    (time.monotonic() - t0) * 1000.0,
-                    primary_cost_inr,
-                    shadow_cost,
-                    1 if agreement else 0,
-                    0,
-                    utc_now_iso(),
-                ),
-            )
+        shadow_cost = compute_cost_inr(
+            comp.usage, shadow_model.pricing_per_million.model_dump(), settings.usd_inr, shadow_model.currency
+        )
+        agreement = 1 if (comp.content or "").strip().lower() == primary_content.strip().lower() else 0
     except Exception:
-        failed = True
+        failed = 1
+    row = (
+        f"shd_{uuid.uuid4().hex[:12]}",
+        primary_req_id,
+        team_id,
+        primary_model.provider,
+        shadow_model.provider,
+        primary_latency_ms,
+        (time.monotonic() - t0) * 1000.0,
+        primary_cost_inr,
+        shadow_cost,
+        agreement,
+        failed,
+        utc_now_iso(),
+    )
+
+    def _write() -> None:
         with db.tx() as conn:
             conn.execute(
                 """
@@ -213,21 +277,23 @@ async def _run_shadow_sample(
                     shadow_cost_inr, exact_agreement, shadow_failed, created_at
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
-                (
-                    f"shd_{uuid.uuid4().hex[:12]}",
-                    primary_req_id,
-                    team_id,
-                    primary_model.provider,
-                    shadow_model.provider,
-                    primary_latency_ms,
-                    (time.monotonic() - t0) * 1000.0,
-                    primary_cost_inr,
-                    0.0,
-                    0,
-                    1,
-                    utc_now_iso(),
-                ),
+                row,
             )
+
+    try:
+        await asyncio.to_thread(_write)
+    except Exception:
+        pass
+
+
+def _terminal_error(last_error: TomatoError | None) -> TomatoError:
+    if last_error is None:
+        return TomatoError(503, "providers_unavailable", "All eligible providers failed.", error_type="server_error")
+    if last_error.status_code == 504 or last_error.code in ("upstream_timeout", "empty_stream", "gateway_timeout", "first_event_timeout"):
+        return TomatoError(504, "gateway_timeout", "The gateway deadline elapsed before an answer was produced.", error_type="server_error")
+    if last_error.status_code == 429:
+        return TomatoError(503, "providers_unavailable", "All eligible providers were rate limited.", error_type="server_error")
+    return TomatoError(503, "providers_unavailable", "All eligible providers failed before producing an answer.", error_type="server_error")
 
 
 def create_gateway_app() -> FastAPI:
@@ -239,12 +305,16 @@ def create_gateway_app() -> FastAPI:
         _breaker.open_seconds = settings.breaker_open_seconds
         pipeline = get_trace_pipeline()
         pipeline.start()
+        limiter = get_rate_limiter()
+        await asyncio.to_thread(get_embedder().warm)
         yield
         await pipeline.stop()
         if _http_client is not None:
             await _http_client.aclose()
+        if hasattr(limiter, "aclose"):
+            await limiter.aclose()  # type: ignore[attr-defined]
 
-    app = FastAPI(title="Tomato AI Gateway", version="1.0.0", lifespan=lifespan)
+    app = FastAPI(title="Tomato AI Gateway", version="1.1.0", lifespan=lifespan)
 
     @app.get("/health/live")
     async def health_live() -> dict[str, str]:
@@ -253,13 +323,17 @@ def create_gateway_app() -> FastAPI:
     @app.get("/health/ready")
     async def health_ready() -> dict[str, Any]:
         settings = get_settings()
+        limiter = get_rate_limiter()
         return {
             "status": "ok",
             "service": "gateway",
             "provider_mode": settings.provider_mode,
             "providers": settings.configured_providers(),
+            "disclosure": settings.provider_disclosure(),
             "eval_hooks": settings.tomato_eval_hooks,
             "telemetry": get_trace_pipeline().health(),
+            "rate_limiter": await limiter.health(),
+            "embeddings": get_embedder().status(),
             "breakers": _breaker.snapshot(),
         }
 
@@ -297,16 +371,23 @@ def create_gateway_app() -> FastAPI:
         }
         attempts: list[dict[str, Any]] = []
 
-        def emit(status_code: int, outcome: str, error_code: str | None = None, overhead_ms: float | None = None) -> None:
+        def emit(
+            status_code: int,
+            outcome: str,
+            error_code: str | None = None,
+            overhead_ms: float | None = None,
+            full_overhead_ms: float | None = None,
+        ) -> None:
             trace["status_code"] = status_code
             trace["outcome"] = outcome
             trace["error_code"] = error_code
             trace["total_latency_ms"] = round((time.monotonic() - t0) * 1000.0, 3)
             if overhead_ms is not None:
                 trace["overhead_ms"] = round(overhead_ms, 3)
+            if full_overhead_ms is not None:
+                trace["full_overhead_ms"] = round(full_overhead_ms, 3)
             pipeline.offer(trace, attempts)
 
-        # Bounded body size check
         raw_body = await request.body()
         if len(raw_body) > settings.max_body_bytes:
             err = TomatoError(413, "payload_too_large", "Request body exceeds maximum allowed size.")
@@ -314,14 +395,20 @@ def create_gateway_app() -> FastAPI:
             return err.to_response(request_id)
 
         try:
-            # 1. Authenticate key & load team
-            key_row, team_row = _authenticate_key(db, request.headers.get("Authorization"), settings.key_hash_pepper)
+            # 1. Authenticate key & load team (blocking DB work off the event loop)
+            key_row, team_row, routing = await run_blocking(
+                _authenticate_and_route,
+                db,
+                request.headers.get("Authorization"),
+                settings.key_hash_pepper,
+                trace["route_name"],
+            )
             trace["team_id"] = team_row["id"]
             trace["key_id"] = key_row["id"]
 
-            # 2. Check RPM limit (shared atomic)
+            # 2. Shared RPM admission (Redis Lua or atomic in-process window)
             rpm_limit = int(key_row.get("rpm_limit") or team_row["rpm_limit"])
-            allowed, retry_after = _rate_limiter.check_and_admit(str(key_row["id"]), rpm_limit)
+            allowed, retry_after = await get_rate_limiter().check_and_admit(str(key_row["id"]), rpm_limit, request_id)
             if not allowed:
                 raise TomatoError(
                     429,
@@ -347,22 +434,19 @@ def create_gateway_app() -> FastAPI:
             trace["streaming"] = req.stream
 
             max_out = req.max_completion_tokens or req.max_tokens or 512
+            if max_out <= 0:
+                raise TomatoError(400, "invalid_request", "max_tokens must be positive.", param="max_tokens")
             is_eval = bool(trace["eval_run_id"])
             strict_pin = request.headers.get("X-Tomato-Strict-Model") == "true" and is_eval
             chaos_target = _parse_chaos_header(request.headers.get("X-Tomato-Chaos"), settings.tomato_eval_hooks)
             trace["chaos_target"] = chaos_target
 
-            # 4. Resolve team route policy
+            # 4. Team route policy resolved with authentication; caller route must exist for this team.
             route_name = trace["route_name"]
-            with db.read() as conn:
-                rp = conn.execute(
-                    """
-                    SELECT * FROM route_policies
-                    WHERE team_id = ? AND route_name = ? AND is_active = 1
-                    ORDER BY revision DESC LIMIT 1
-                    """,
-                    (team_row["id"], route_name),
-                ).fetchone()
+            rp = routing["route"]
+            requested_route = request.headers.get("X-Tomato-Route")
+            if requested_route and rp is None:
+                raise TomatoError(400, "invalid_request", "The requested route is not configured for this team.", param="X-Tomato-Route")
             policy = str(rp["policy"]) if rp else str(team_row["default_policy"])
             policy_rev = int(rp["revision"]) if rp else int(team_row["active_policy_rev"])
             provider_order = json.loads(rp["provider_order_json"]) if rp else json.loads(team_row["allowed_providers_json"])
@@ -373,7 +457,8 @@ def create_gateway_app() -> FastAPI:
             # 5. Resolve Tomato prompt extension if present
             raw_messages = [m.model_dump(exclude_none=True) for m in req.messages]
             if req.tomato_prompt is not None:
-                slug, ver_num, rendered_sys = _resolve_prompt(
+                slug, ver_num, rendered_sys = await run_blocking(
+                    _resolve_prompt,
                     db,
                     str(team_row["id"]),
                     req.tomato_prompt.slug,
@@ -384,35 +469,66 @@ def create_gateway_app() -> FastAPI:
                 trace["prompt_version"] = ver_num
                 raw_messages = [{"role": "system", "content": rendered_sys}] + raw_messages
 
-            # 6. Check blocked topics BEFORE redaction/cache/provider
+            # 6. Blocked topics BEFORE redaction/cache/provider
             blocked_topics = json.loads(team_row["blocked_topics_json"] or "[]")
             all_texts = [extract_text_content(m.get("content")) for m in raw_messages]
+            for t in (req.tools or []):
+                fn = t.function
+                all_texts.append(fn.name)
+                all_texts.append(fn.description)
+                all_texts.append(json.dumps(fn.parameters))
             policy_hit = check_blocked_topics(all_texts, blocked_topics)
             if policy_hit is not None:
-                trace["blocked_policy_id"] = policy_hit
+                # Never echo the offending term: publish a stable opaque policy identifier only.
+                from packages.contracts.security import sha256_text
+
+                safe_policy_id = "tp_" + sha256_text(f"{team_row['id']}|{policy_hit}")[:10]
+                trace["blocked_policy_id"] = safe_policy_id
                 raise TomatoError(
                     400,
                     "topic_blocked",
-                    f"Request blocked by team content policy ({policy_hit}).",
+                    f"Request blocked by team content policy {safe_policy_id}.",
                     error_type="invalid_request_error",
+                    param=safe_policy_id,
                 )
 
             # 7. Sanitize PII before outbound calls, caching, or logs
             sanitized_messages, redactions = sanitize_messages(raw_messages)
             trace["redactions"] = redactions
 
-            # 8. Rank eligible candidates
+            # 8. Validate tool declarations and structured-output schema before dispatch
             tools_dict = [t.model_dump() for t in req.tools] if req.tools else None
+            if tools_dict:
+                validate_tool_schemas(tools_dict)
+                tools_dict, tool_redactions = sanitize_tools(tools_dict)
+                for k, v in tool_redactions.items():
+                    redactions[k] = redactions.get(k, 0) + v
+            if req.response_format:
+                fmt = req.response_format.get("type")
+                if fmt not in ("json_schema", "json_object"):
+                    raise TomatoError(400, "unsupported_parameter", "Only json_schema and json_object response formats are supported.", param="response_format")
+                if fmt == "json_schema":
+                    from jsonschema import Draft202012Validator
+                    from jsonschema import SchemaError
+
+                    from services.gateway.guardrails import _reject_remote_refs
+
+                    js = req.response_format.get("json_schema") or {}
+                    schema_obj = js.get("schema")
+                    if not isinstance(schema_obj, dict):
+                        raise TomatoError(400, "invalid_request", "response_format.json_schema.schema must be an object.", param="response_format")
+                    _reject_remote_refs(schema_obj)
+                    try:
+                        Draft202012Validator.check_schema(schema_obj)
+                    except SchemaError as exc:
+                        raise TomatoError(400, "invalid_request", "The supplied JSON schema is invalid.", param="response_format") from exc
+
             est_in = estimate_prompt_tokens(sanitized_messages, tools_dict)
             allowed_providers = json.loads(team_row["allowed_providers_json"] or '["openai","anthropic"]')
 
-            # Sticky A/B assignment if active experiment exists on team
+            # Sticky A/B assignment when an active experiment exists on the team
             ab_variant: str | None = None
-            with db.read() as conn:
-                exp = conn.execute(
-                    "SELECT * FROM ab_experiments WHERE team_id = ? AND active = 1 LIMIT 1",
-                    (team_row["id"],),
-                ).fetchone()
+            exp = routing["ab_experiment"]
             if exp and not strict_pin and not chaos_target and not is_eval:
                 sess = trace["session_id"] or request_id
                 ab_variant = assign_ab_variant(str(team_row["id"]), str(exp["id"]), sess, float(exp["split_ratio"]))
@@ -431,13 +547,15 @@ def create_gateway_app() -> FastAPI:
                 usd_inr=settings.usd_inr,
                 require_tools=bool(tools_dict),
                 require_streaming=req.stream,
+                required_context_tokens=est_in + max_out,
                 strict_model_pin=strict_pin,
+                pinned_model=req.model if strict_pin else None,
                 latency_stats=pipeline.get_latency_stats(),
             )
             if not candidates:
                 raise TomatoError(503, "providers_unavailable", "No eligible provider model is configured for this request.", error_type="server_error")
 
-            # 9. Semantic cache check (safe subset only)
+            # 9. Semantic cache (safe subset only)
             system_text = "\n".join(extract_text_content(m.get("content")) for m in sanitized_messages if m.get("role") in ("system", "developer"))
             cache_eligible, bypass_reason, cache_query = is_cache_eligible(
                 team_cache_enabled=bool(team_row["cache_enabled"]),
@@ -461,9 +579,17 @@ def create_gateway_app() -> FastAPI:
                     prompt_version=trace.get("prompt_version"),
                     model_alias=candidates[0].alias,
                     system_text=system_text,
-                    embedding_backend=settings.embedding_backend,
+                    embedding_backend=get_embedder().backend_id,
+                    generation_settings={
+                        "temperature": req.temperature,
+                        "top_p": req.top_p,
+                        "stop": req.stop,
+                        "max_tokens": max_out,
+                    },
+                    safety_revision=f"topics:{','.join(sorted(blocked_topics))}",
+                    locale="en",
                 )
-                hit = lookup_cache(
+                hit = await lookup_cache_async(
                     db,
                     team_id=str(team_row["id"]),
                     scope_hash=scope_hash,
@@ -475,6 +601,7 @@ def create_gateway_app() -> FastAPI:
                     trace["cache_similarity"] = hit["similarity"]
                     trace["selected_provider"] = hit["provider"]
                     trace["selected_model"] = hit["model_alias"]
+                    asyncio.create_task(run_blocking(_touch_key, db, str(key_row["id"])))
                     emit(200, "success")
                     return JSONResponse(
                         status_code=200,
@@ -505,32 +632,52 @@ def create_gateway_app() -> FastAPI:
             fallback_used = False
             fallback_reason: str | None = None
             real_attempts_made = 0
+            sim_headers = ({k: v for k, v in request.headers.items() if k.lower().startswith("x-sim-")} if settings.provider_mode == "simulator" else None)
 
-            if req.stream and not req.response_format:
-                # Try candidates until first usable event arrives, then commit SSE headers
-                for cand_idx, model in enumerate(candidates):
-                    if time.monotonic() >= deadline:
-                        last_error = TomatoError(504, "gateway_timeout", "Request deadline exceeded.", error_type="server_error")
-                        break
-
-                    if chaos_target and model.provider == chaos_target:
+            # Chaos is a request-local exclusion applied before dispatch: the injected
+            # failure performs zero upstream I/O, costs nothing and never touches the
+            # shared breaker. Excluding a non-preferred candidate is an exclusion, not
+            # a fallback claim; excluding the preferred candidate is.
+            chaos_excluded_primary = False
+            if chaos_target:
+                remaining: list[ModelCatalogEntry] = []
+                for cand in candidates:
+                    if cand.provider == chaos_target:
                         attempts.append({
                             "attempt_id": f"att_inj_{uuid.uuid4().hex[:10]}",
                             "attempt_index": len(attempts),
-                            "provider": model.provider,
-                            "model_alias": model.alias,
-                            "upstream_model": model.upstream_id,
+                            "provider": cand.provider,
+                            "model_alias": cand.alias,
+                            "upstream_model": cand.upstream_id,
                             "injected": True,
                             "status": "injected_failure",
-                            "error_code": "chaos_injected",
+                            "error_code": "chaos_injected_primary" if not remaining else "chaos_excluded_secondary",
                             "latency_ms": 0.0,
                             "prompt_tokens": 0,
                             "completion_tokens": 0,
                             "cost_inr": 0.0,
                         })
-                        fallback_used = True
-                        fallback_reason = "chaos_injected"
+                        if not remaining and not chaos_excluded_primary:
+                            chaos_excluded_primary = True
                         continue
+                    remaining.append(cand)
+                if not remaining:
+                    raise TomatoError(
+                        503,
+                        "providers_unavailable",
+                        "The injected chaos target was the only eligible provider for this request.",
+                        error_type="server_error",
+                    )
+                candidates = remaining
+                if chaos_excluded_primary:
+                    fallback_used = True
+                    fallback_reason = "chaos_injected"
+
+            if req.stream and not req.response_format:
+                for model in candidates:
+                    if time.monotonic() >= deadline:
+                        last_error = TomatoError(504, "gateway_timeout", "Request deadline exceeded.", error_type="server_error")
+                        break
 
                     breaker_key = f"{model.provider}:{model.upstream_id}"
                     allowed_b, probe_token, _bstate = _breaker.acquire(breaker_key)
@@ -553,16 +700,19 @@ def create_gateway_app() -> FastAPI:
                         fallback_reason = "breaker_open"
                         continue
 
-                    # Reserve before upstream dispatch (never hold DB lock during I/O)
-                    res_info = reserve_attempt(
-                        db,
-                        request_id=request_id,
-                        team_id=str(team_row["id"]),
-                        model=model,
-                        estimated_input_tokens=est_in,
-                        max_output_tokens=max_out,
-                        usd_inr=settings.usd_inr,
-                    )
+                    try:
+                        res_info = await run_blocking(
+                            reserve_attempt,
+                            db,
+                            request_id=request_id,
+                            team_id=str(team_row["id"]),
+                            model=model,
+                            estimated_input_tokens=est_in,
+                            max_output_tokens=max_out,
+                            usd_inr=settings.usd_inr,
+                        )
+                    except TomatoError:
+                        raise
                     attempt_id = res_info["attempt_id"]
                     t1 = time.monotonic()
                     event_iter = stream_provider_events(
@@ -578,14 +728,23 @@ def create_gateway_app() -> FastAPI:
                         stop=req.stop,
                         max_tokens=max_out,
                         timeout_seconds=max(1.0, deadline - time.monotonic()),
-                        extra_headers={k: v for k, v in request.headers.items() if k.lower().startswith("x-sim-")},
+                        extra_headers=sim_headers,
                     )
                     first_events: list[dict[str, Any]] = []
                     final_usage = NormalizedUsage()
                     got_content = False
                     t2 = t1
+                    first_deadline = min(t1 + settings.first_event_timeout_ms / 1000.0, deadline)
                     try:
-                        async for evt in event_iter:
+                        ait = event_iter.__aiter__()
+                        while not got_content:
+                            remaining = first_deadline - time.monotonic()
+                            if remaining <= 0:
+                                raise UpstreamError(504, "first_event_timeout", "Provider did not produce a first event in time.", retryable=True)
+                            try:
+                                evt = await asyncio.wait_for(ait.__anext__(), timeout=remaining)
+                            except StopAsyncIteration:
+                                break
                             if "_usage" in evt:
                                 final_usage = evt["_usage"]
                                 continue
@@ -596,12 +755,12 @@ def create_gateway_app() -> FastAPI:
                                 if delta.get("content") or delta.get("tool_calls") or choices[0].get("finish_reason"):
                                     got_content = True
                                     t2 = time.monotonic()
-                                    break
                         if not got_content:
                             raise UpstreamError(502, "empty_stream", "Provider closed stream without content.", retryable=True)
-                    except UpstreamError as exc:
+                    except (UpstreamError, asyncio.TimeoutError) as exc:
                         _breaker.record_failure(breaker_key, probe_token)
-                        release_attempt(db, attempt_id=attempt_id)
+                        await run_blocking(release_attempt, db, attempt_id=attempt_id)
+                        code = exc.code if isinstance(exc, UpstreamError) else "first_event_timeout"
                         attempts.append({
                             "attempt_id": attempt_id,
                             "attempt_index": len(attempts),
@@ -610,49 +769,47 @@ def create_gateway_app() -> FastAPI:
                             "upstream_model": model.upstream_id,
                             "injected": False,
                             "status": "failed",
-                            "error_code": exc.code,
+                            "error_code": code,
                             "latency_ms": round((time.monotonic() - t1) * 1000.0, 3),
                             "prompt_tokens": 0,
                             "completion_tokens": 0,
                             "cost_inr": 0.0,
                         })
                         fallback_used = True
-                        fallback_reason = exc.code
-                        last_error = TomatoError(exc.status_code, exc.code, exc.message, error_type="server_error")
+                        fallback_reason = code
+                        last_error = TomatoError(504, code, "Provider failed before first content.", error_type="server_error")
                         continue
 
-                    # Commit streaming response headers
                     include_usage = bool(req.stream_options and req.stream_options.include_usage)
                     trace["selected_provider"] = model.provider
                     trace["selected_model"] = model.alias
                     trace["fallback_used"] = fallback_used
                     trace["fallback_reason"] = fallback_reason
                     if ab_variant:
-                        trace["ab_served_variant"] = "A" if cand_idx == 0 else "B"
+                        trace["ab_served_variant"] = "A" if model.provider == provider_order[0] else "B"
 
                     async def sse_generator() -> AsyncIterator[bytes]:
                         nonlocal final_usage
-                        t3 = time.monotonic()
-                        first_overhead_ms = ((t1 - t0) + (t3 - t2)) * 1000.0
-                        trace["first_content_ms"] = round((t3 - t0) * 1000.0, 3)
+                        if time.monotonic() < t2:
+                            t_send = t2
+                        else:
+                            t_send = time.monotonic()
+                        first_overhead_ms = ((t1 - t0) + (t_send - t2)) * 1000.0
+                        trace["first_content_ms"] = round((t_send - t0) * 1000.0, 3)
+                        upstream_wait_seconds = max(0.0, t2 - t1)
+                        t_last_send = t_send
                         stream_err: str | None = None
-                        try:
-                            for e in first_events:
-                                yield f"data: {json.dumps(e)}\n\n".encode("utf-8")
-                            async for evt in event_iter:
-                                if "_usage" in evt:
-                                    final_usage = evt["_usage"]
-                                    continue
-                                yield f"data: {json.dumps(evt)}\n\n".encode("utf-8")
-                            if include_usage:
-                                yield f"data: {json.dumps({'id': f'chatcmpl-{request_id}', 'object': 'chat.completion.chunk', 'created': int(time.time()), 'model': model.alias, 'choices': [], 'usage': final_usage.to_openai()})}\n\n".encode("utf-8")
-                            yield b"data: [DONE]\n\n"
-                            _breaker.record_success(breaker_key, probe_token)
-                        except Exception:
-                            stream_err = "stream_interrupted"
-                            yield f"data: {json.dumps({'error': {'code': 'stream_interrupted', 'message': 'Upstream stream interrupted.'}})}\n\n".encode("utf-8")
-                        finally:
-                            cost = settle_attempt(
+                        usage_known = False
+                        finalized = False
+
+                        async def finalize() -> None:
+                            nonlocal finalized
+                            if finalized:
+                                return
+                            finalized = True
+                            provisional = stream_err is not None and not usage_known
+                            cost = await run_blocking(
+                                settle_attempt,
                                 db,
                                 attempt_id=attempt_id,
                                 request_id=request_id,
@@ -662,8 +819,9 @@ def create_gateway_app() -> FastAPI:
                                 usage=final_usage,
                                 usd_inr=settings.usd_inr,
                                 catalog_version=catalog.catalog_version,
-                                charge_status="settled" if not stream_err else "unknown_usage",
+                                charge_status=("provisional" if provisional else ("settled" if not stream_err else "partial_usage")),
                                 is_shadow=bool(trace["is_shadow"]),
+                                provisional_if_unknown=provisional,
                             )
                             attempts.append({
                                 "attempt_id": attempt_id,
@@ -683,7 +841,59 @@ def create_gateway_app() -> FastAPI:
                             trace["completion_tokens"] = final_usage.completion_tokens
                             trace["total_tokens"] = final_usage.total_tokens
                             trace["cost_inr"] = cost
-                            emit(200 if not stream_err else 502, "success" if not stream_err else "interrupted", stream_err, overhead_ms=first_overhead_ms)
+                            full_overhead_ms = max(0.0, ((t_last_send - t0) - upstream_wait_seconds) * 1000.0)
+                            emit(
+                                200 if not stream_err else 502,
+                                "success" if not stream_err else "interrupted",
+                                stream_err,
+                                overhead_ms=first_overhead_ms,
+                                full_overhead_ms=full_overhead_ms,
+                            )
+
+                        try:
+                            for e in first_events:
+                                t_last_send = time.monotonic()
+                                yield f"data: {json.dumps(e)}\n\n".encode("utf-8")
+                            ait2 = event_iter.__aiter__()
+                            while True:
+                                wait_start = time.monotonic()
+                                try:
+                                    evt = await asyncio.wait_for(ait2.__anext__(), timeout=settings.stream_idle_timeout_ms / 1000.0)
+                                    upstream_wait_seconds += time.monotonic() - wait_start
+                                except StopAsyncIteration:
+                                    upstream_wait_seconds += time.monotonic() - wait_start
+                                    break
+                                if "_usage" in evt:
+                                    final_usage = evt["_usage"]
+                                    usage_known = True
+                                    continue
+                                t_last_send = time.monotonic()
+                                yield f"data: {json.dumps(evt)}\n\n".encode("utf-8")
+                            # Finalize settlement and offer the trace BEFORE [DONE] so clients that
+                            # close immediately on the terminal marker cannot cancel trace delivery.
+                            await finalize()
+                            if include_usage:
+                                t_last_send = time.monotonic()
+                                yield f"data: {json.dumps({'id': f'chatcmpl-{request_id}', 'object': 'chat.completion.chunk', 'created': int(time.time()), 'model': model.alias, 'choices': [], 'usage': final_usage.to_openai()})}\n\n".encode("utf-8")
+                            t_last_send = time.monotonic()
+                            yield b"data: [DONE]\n\n"
+                            _breaker.record_success(breaker_key, probe_token)
+                        except (asyncio.CancelledError, GeneratorExit):
+                            stream_err = "client_disconnected"
+                            raise
+                        except BaseException:
+                            stream_err = "stream_interrupted"
+                            try:
+                                yield f"data: {json.dumps({'error': {'code': 'stream_interrupted', 'message': 'Upstream stream interrupted.'}})}\n\n".encode("utf-8")
+                            except Exception:
+                                pass
+                        finally:
+                            if not finalized:
+                                # Best-effort safe finalization for disconnect paths; never raises into ASGI.
+                                try:
+                                    await asyncio.wait_for(asyncio.shield(finalize()), timeout=2.0)
+                                except BaseException:
+                                    pass
 
                     return StreamingResponse(
                         sse_generator(),
@@ -698,32 +908,13 @@ def create_gateway_app() -> FastAPI:
                         },
                     )
 
-                raise last_error or TomatoError(503, "providers_unavailable", "All eligible providers failed.", error_type="server_error")
+                raise _terminal_error(last_error)
 
             # Non-streaming path (also used when response_format is set with stream=True)
-            for cand_idx, model in enumerate(candidates):
+            for model in candidates:
                 if time.monotonic() >= deadline:
                     last_error = TomatoError(504, "gateway_timeout", "Request deadline exceeded.", error_type="server_error")
                     break
-
-                if chaos_target and model.provider == chaos_target:
-                    attempts.append({
-                        "attempt_id": f"att_inj_{uuid.uuid4().hex[:10]}",
-                        "attempt_index": len(attempts),
-                        "provider": model.provider,
-                        "model_alias": model.alias,
-                        "upstream_model": model.upstream_id,
-                        "injected": True,
-                        "status": "injected_failure",
-                        "error_code": "chaos_injected",
-                        "latency_ms": 0.0,
-                        "prompt_tokens": 0,
-                        "completion_tokens": 0,
-                        "cost_inr": 0.0,
-                    })
-                    fallback_used = True
-                    fallback_reason = "chaos_injected"
-                    continue
 
                 breaker_key = f"{model.provider}:{model.upstream_id}"
                 allowed_b, probe_token, _bstate = _breaker.acquire(breaker_key)
@@ -746,11 +937,11 @@ def create_gateway_app() -> FastAPI:
                     fallback_reason = "breaker_open"
                     continue
 
-                # Up to 1 same-provider retry on transient 5xx/timeout, max 3 real attempts total
                 for retry_idx in range(2):
                     if real_attempts_made >= 3:
                         break
-                    res_info = reserve_attempt(
+                    res_info = await run_blocking(
+                        reserve_attempt,
                         db,
                         request_id=request_id,
                         team_id=str(team_row["id"]),
@@ -776,11 +967,11 @@ def create_gateway_app() -> FastAPI:
                             max_tokens=max_out,
                             response_format=req.response_format,
                             timeout_seconds=max(1.0, deadline - time.monotonic()),
-                            extra_headers={k: v for k, v in request.headers.items() if k.lower().startswith("x-sim-")},
+                            extra_headers=sim_headers,
                         )
                     except UpstreamError as exc:
                         _breaker.record_failure(breaker_key, probe_token)
-                        release_attempt(db, attempt_id=attempt_id)
+                        await run_blocking(release_attempt, db, attempt_id=attempt_id)
                         attempts.append({
                             "attempt_id": attempt_id,
                             "attempt_index": len(attempts),
@@ -796,7 +987,6 @@ def create_gateway_app() -> FastAPI:
                             "cost_inr": 0.0,
                         })
                         last_error = TomatoError(exc.status_code, exc.code, exc.message, error_type="server_error")
-                        # Do not immediately retry 429; fail over to another provider
                         if not exc.retryable or exc.status_code == 429 or retry_idx == 1:
                             fallback_used = True
                             fallback_reason = exc.code
@@ -806,7 +996,8 @@ def create_gateway_app() -> FastAPI:
                         continue
 
                     _breaker.record_success(breaker_key, probe_token)
-                    cost = settle_attempt(
+                    cost = await run_blocking(
+                        settle_attempt,
                         db,
                         attempt_id=attempt_id,
                         request_id=request_id,
@@ -842,13 +1033,17 @@ def create_gateway_app() -> FastAPI:
                             trace["schema_result"] = "valid"
                             final_content = canonical
                         else:
-                            # Make exactly ONE repair call (no tools, no cache, no nested repair)
+                            repaired_msgs, _repair_counts = sanitize_messages(
+                                [{"role": "assistant", "content": final_content or ""}]
+                            )
+                            safe_candidate = repaired_msgs[0]["content"] or ""
                             repair_prompt = [
                                 {"role": "system", "content": "Repair the JSON output so it strictly satisfies the provided JSON schema. Return only valid JSON."},
-                                {"role": "user", "content": f"Validation error at {err_path}. Candidate:\n{final_content}\nSchema:\n{json.dumps(req.response_format)}"},
+                                {"role": "user", "content": f"Validation error at {err_path}. Candidate:\n{safe_candidate}\nSchema:\n{json.dumps(req.response_format)}"},
                             ]
                             repair_est = estimate_prompt_tokens(repair_prompt)
-                            rep_res = reserve_attempt(
+                            rep_res = await run_blocking(
+                                reserve_attempt,
                                 db,
                                 request_id=request_id,
                                 team_id=str(team_row["id"]),
@@ -870,9 +1065,10 @@ def create_gateway_app() -> FastAPI:
                                     timeout_seconds=max(1.0, deadline - time.monotonic()),
                                 )
                             except UpstreamError as exc:
-                                release_attempt(db, attempt_id=rep_res["attempt_id"])
+                                await run_blocking(release_attempt, db, attempt_id=rep_res["attempt_id"])
                                 raise TomatoError(502, "schema_validation_failed", f"Schema repair failed ({exc.code}).", error_type="server_error") from exc
-                            rep_cost = settle_attempt(
+                            rep_cost = await run_blocking(
+                                settle_attempt,
                                 db,
                                 attempt_id=rep_res["attempt_id"],
                                 request_id=request_id,
@@ -901,26 +1097,33 @@ def create_gateway_app() -> FastAPI:
                             ok2, canonical2, _err2 = validate_json_response_format(rep_comp.content or "", req.response_format)
                             if not ok2:
                                 trace["schema_result"] = "failed_after_repair"
+                                trace["selected_provider"] = model.provider
+                                trace["selected_model"] = model.alias
+                                trace["cost_inr"] = total_cost
+                                trace["prompt_tokens"] = comp.usage.prompt_tokens
+                                trace["completion_tokens"] = comp.usage.completion_tokens
+                                trace["total_tokens"] = comp.usage.total_tokens
                                 raise TomatoError(502, "schema_validation_failed", "Output failed JSON schema validation after one repair attempt.", error_type="server_error")
                             trace["schema_result"] = "repaired"
                             final_content = canonical2
                             comp = rep_comp
 
-                    # Store eligible safe answer in semantic cache
-                    if cache_eligible and scope_hash and final_content and not comp.tool_calls:
-                        store_cache(
-                            db,
-                            team_id=str(team_row["id"]),
-                            scope_hash=scope_hash,
-                            query=cache_query,
-                            provider=model.provider,
-                            model_alias=model.alias,
-                            answer=final_content,
-                            ttl_seconds=int(team_row["cache_ttl_seconds"]),
-                            prompt_revision=policy_rev,
-                        )
+                    if cache_eligible and scope_hash and final_content and not comp.tool_calls and response_is_cache_safe(final_content):
+                        try:
+                            await store_cache_async(
+                                db,
+                                team_id=str(team_row["id"]),
+                                scope_hash=scope_hash,
+                                query=cache_query,
+                                provider=model.provider,
+                                model_alias=model.alias,
+                                answer=final_content,
+                                ttl_seconds=int(team_row["cache_ttl_seconds"]),
+                                prompt_revision=policy_rev,
+                            )
+                        except Exception:
+                            pass
 
-                    # Schedule G3 shadow call outside response path if enabled
                     if (
                         settings.shadow_enabled
                         and not trace["is_shadow"]
@@ -956,8 +1159,9 @@ def create_gateway_app() -> FastAPI:
                     trace["total_tokens"] = comp.usage.total_tokens
                     trace["cost_inr"] = total_cost
                     if ab_variant:
-                        trace["ab_served_variant"] = "A" if cand_idx == 0 else "B"
-                    emit(200, "success")
+                        trace["ab_served_variant"] = "A" if model.provider == provider_order[0] else "B"
+                    non_stream_overhead = max(0.0, (t1 - t0) * 1000.0)
+                    emit(200, "success", overhead_ms=non_stream_overhead, full_overhead_ms=non_stream_overhead)
 
                     resp_headers = {
                         "X-Request-Id": request_id,
@@ -965,7 +1169,7 @@ def create_gateway_app() -> FastAPI:
                         "X-Tomato-Cache": trace["cache_status"],
                         "X-Tomato-Fallback": "true" if fallback_used else "false",
                     }
-                    # If caller asked for stream=True + response_format, emit validated SSE
+
                     if req.stream and req.response_format:
                         async def buffered_sse() -> AsyncIterator[bytes]:
                             yield f"data: {json.dumps({'id': comp.id, 'object': 'chat.completion.chunk', 'created': comp.created, 'model': model.alias, 'choices': [{'index': 0, 'delta': {'role': 'assistant', 'content': final_content}, 'finish_reason': None}]})}\n\n".encode()
@@ -973,6 +1177,7 @@ def create_gateway_app() -> FastAPI:
                             if req.stream_options and req.stream_options.include_usage:
                                 yield f"data: {json.dumps({'id': comp.id, 'object': 'chat.completion.chunk', 'created': comp.created, 'model': model.alias, 'choices': [], 'usage': comp.usage.to_openai()})}\n\n".encode()
                             yield b"data: [DONE]\n\n"
+
                         return StreamingResponse(buffered_sse(), media_type="text/event-stream", headers=resp_headers)
 
                     msg_out: dict[str, Any] = {"role": "assistant", "content": final_content}
@@ -991,13 +1196,15 @@ def create_gateway_app() -> FastAPI:
                         },
                     )
 
-            raise last_error or TomatoError(503, "providers_unavailable", "All eligible providers failed.", error_type="server_error")
+            raise _terminal_error(last_error)
 
         except TomatoError as err:
             outcome = "policy_denied" if err.status_code in (400, 401, 403, 413, 429) else "error"
             emit(err.status_code, outcome, err.code)
             return err.to_response(request_id)
         except Exception:
+            if os.getenv("TOMATO_DEBUG_TRACEBACK") == "true":
+                raise
             emit(500, "error", "internal_error")
             return TomatoError(500, "internal_error", "An internal gateway error occurred.", error_type="server_error").to_response(request_id)
 

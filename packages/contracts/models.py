@@ -113,6 +113,7 @@ class NormalizedUsage(BaseModel):
     cached_prompt_tokens: int = 0
     cache_creation_tokens: int = 0
     cache_read_tokens: int = 0
+    reasoning_tokens: int = 0
     estimated: bool = False
 
     def to_openai(self) -> dict[str, Any]:

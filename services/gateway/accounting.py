@@ -67,37 +67,52 @@ def reserve_attempt(
     now = utc_now_iso()
 
     with db.tx() as conn:
-        bp = db.ensure_budget_period(conn, team_id, p)
-        budget_inr = float(bp["budget_inr"])
-        token_budget = int(bp["token_budget"])
-        spent_inr = float(bp["spent_inr"])
-        held_inr = float(bp["held_inr"])
-        spent_tokens = int(bp["spent_tokens"])
-        held_tokens = int(bp["held_tokens"])
-
-        if budget_inr <= 0.0 or spent_inr + held_inr + hold_inr > budget_inr + 1e-12:
-            raise TomatoError(
-                429,
-                "budget_exceeded",
-                "This team has reached its INR spending limit for the current billing period.",
-                error_type="rate_limit_error",
+        updated = conn.execute(
+            """
+            UPDATE budget_periods
+            SET held_inr = held_inr + ?, held_tokens = held_tokens + ?
+            WHERE team_id = ? AND period = ?
+              AND budget_inr > 0
+              AND spent_inr + held_inr + ? <= budget_inr + 1e-12
+              AND token_budget > 0
+              AND spent_tokens + held_tokens + ? <= token_budget
+            """,
+            (hold_inr, hold_tokens, team_id, p, hold_inr, hold_tokens),
+        )
+        if updated.rowcount == 0:
+            db.ensure_budget_period(conn, team_id, p)
+            updated = conn.execute(
+                """
+                UPDATE budget_periods
+                SET held_inr = held_inr + ?, held_tokens = held_tokens + ?
+                WHERE team_id = ? AND period = ?
+                  AND budget_inr > 0
+                  AND spent_inr + held_inr + ? <= budget_inr + 1e-12
+                  AND token_budget > 0
+                  AND spent_tokens + held_tokens + ? <= token_budget
+                """,
+                (hold_inr, hold_tokens, team_id, p, hold_inr, hold_tokens),
             )
-        if token_budget <= 0 or spent_tokens + held_tokens + hold_tokens > token_budget:
+        if updated.rowcount == 0:
+            bp = conn.execute(
+                "SELECT * FROM budget_periods WHERE team_id = ? AND period = ?",
+                (team_id, p),
+            ).fetchone()
+            if bp is None:
+                raise TomatoError(429, "budget_exceeded", "Team budget is not configured for this billing period.", error_type="rate_limit_error")
+            if float(bp["budget_inr"]) <= 0.0 or float(bp["spent_inr"]) + float(bp["held_inr"]) + hold_inr > float(bp["budget_inr"]) + 1e-12:
+                raise TomatoError(
+                    429,
+                    "budget_exceeded",
+                    "This team has reached its INR spending limit for the current billing period.",
+                    error_type="rate_limit_error",
+                )
             raise TomatoError(
                 429,
                 "token_budget_exceeded",
                 "This team has reached its token budget for the current billing period.",
                 error_type="rate_limit_error",
             )
-
-        conn.execute(
-            """
-            UPDATE budget_periods
-            SET held_inr = held_inr + ?, held_tokens = held_tokens + ?
-            WHERE team_id = ? AND period = ?
-            """,
-            (hold_inr, hold_tokens, team_id, p),
-        )
         conn.execute(
             """
             INSERT INTO reservations
@@ -131,6 +146,7 @@ def settle_attempt(
     injected: bool = False,
     is_shadow: bool = False,
     override_cost_inr: float | None = None,
+    provisional_if_unknown: bool = False,
 ) -> float:
     """Idempotently settle a reservation into the immutable usage_ledger.
 
@@ -152,23 +168,30 @@ def settle_attempt(
         held_tokens = int(res["held_tokens"])
         period = str(res["period"])
 
-        conn.execute(
-            """
-            UPDATE reservations SET status = ?, settled_at = ? WHERE attempt_id = ?
-            """,
-            (charge_status, now, attempt_id),
-        )
-        conn.execute(
-            """
-            UPDATE budget_periods
-            SET held_inr = MAX(0.0, held_inr - ?),
-                held_tokens = MAX(0, held_tokens - ?),
-                spent_inr = spent_inr + ?,
-                spent_tokens = spent_tokens + ?
-            WHERE team_id = ? AND period = ?
-            """,
-            (held_inr, held_tokens, cost_inr, int(usage.total_tokens), team_id, period),
-        )
+        if provisional_if_unknown:
+            # Unknown stream usage: retain the bounded provisional hold for reconciliation.
+            conn.execute(
+                "UPDATE reservations SET status = 'provisional' WHERE attempt_id = ?",
+                (attempt_id,),
+            )
+        else:
+            conn.execute(
+                """
+                UPDATE reservations SET status = ?, settled_at = ? WHERE attempt_id = ?
+                """,
+                (charge_status, now, attempt_id),
+            )
+            conn.execute(
+                """
+                UPDATE budget_periods
+                SET held_inr = CASE WHEN held_inr - ? < 0 THEN 0.0 ELSE held_inr - ? END,
+                    held_tokens = CASE WHEN held_tokens - ? < 0 THEN 0 ELSE held_tokens - ? END,
+                    spent_inr = spent_inr + ?,
+                    spent_tokens = spent_tokens + ?
+                WHERE team_id = ? AND period = ?
+                """,
+                (held_inr, held_inr, held_tokens, held_tokens, cost_inr, int(usage.total_tokens), team_id, period),
+            )
         conn.execute(
             """
             INSERT OR IGNORE INTO usage_ledger
@@ -202,6 +225,8 @@ def settle_attempt(
                 now,
             ),
         )
+        if key_id:
+            conn.execute("UPDATE api_keys SET last_used_at = ? WHERE id = ?", (now, key_id))
 
     return cost_inr
 
@@ -220,9 +245,16 @@ def release_attempt(db: TomatoDB, *, attempt_id: str) -> None:
         conn.execute(
             """
             UPDATE budget_periods
-            SET held_inr = MAX(0.0, held_inr - ?),
-                held_tokens = MAX(0, held_tokens - ?)
+            SET held_inr = CASE WHEN held_inr - ? < 0 THEN 0.0 ELSE held_inr - ? END,
+                held_tokens = CASE WHEN held_tokens - ? < 0 THEN 0 ELSE held_tokens - ? END
             WHERE team_id = ? AND period = ?
             """,
-            (float(res["held_inr"]), int(res["held_tokens"]), str(res["team_id"]), str(res["period"])),
+            (
+                float(res["held_inr"]),
+                float(res["held_inr"]),
+                int(res["held_tokens"]),
+                int(res["held_tokens"]),
+                str(res["team_id"]),
+                str(res["period"]),
+            ),
         )

@@ -1,0 +1,14 @@
+.git
+.venv
+venv
+__pycache__
+*.pyc
+.pytest_cache
+node_modules
+apps/admin/node_modules
+apps/admin/dist
+data
+artifacts
+.env
+.env.*
+!.env.example

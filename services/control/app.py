@@ -594,7 +594,7 @@ def create_control_app() -> FastAPI:
         session_id: str | None = Query(default=None),
         request_id: str | None = Query(default=None),
         provider: str | None = Query(default=None),
-        limit: int = Query(default=50, le=200),
+        limit: int = Query(default=50, le=2000),
         _admin: dict[str, str] = Depends(_require_admin),
     ):
         db = get_db()

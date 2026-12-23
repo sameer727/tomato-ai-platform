@@ -8,7 +8,6 @@ import time
 import uuid
 from typing import Any
 
-import httpx
 from packages.contracts.config import get_settings
 from packages.contracts.models import TomatoError
 from packages.contracts.security import utc_now_iso
@@ -81,7 +80,9 @@ async def run_eval_job(run_id: str, gateway_base_url: str | None = None) -> None
     completed = 0
     allowed_labels = {"refund", "delivery", "other"}
 
-    async with httpx.AsyncClient(timeout=30.0) as client:
+    from services.internal_client import internal_client
+
+    async with internal_client(timeout=30.0) as client:
         for ver_num, model_alias, case in tasks:
             ver = ver_rows.get(ver_num)
             sys_prompt = str(ver["system_template"]) if ver else ""

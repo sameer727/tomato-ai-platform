@@ -88,11 +88,35 @@ def _build_reply_text(messages: list[dict[str, Any]], provider: str, response_fo
     return f"[{provider}-sim] I received your request safely and can help with that."
 
 
+def _conversation_text(messages: list[dict[str, Any]]) -> str:
+    """Concatenate every textual turn, including tool_result blocks.
+
+    A real model sees the original request alongside the tool result, so the
+    simulator must not look only at the final user turn (which, after Anthropic
+    conversion, is the tool_result carrier with no free text).
+    """
+    parts: list[str] = []
+    for m in messages:
+        content = m.get("content")
+        if isinstance(content, str):
+            parts.append(content)
+        elif isinstance(content, list):
+            for p in content:
+                if isinstance(p, dict):
+                    if isinstance(p.get("text"), str):
+                        parts.append(p["text"])
+                    if isinstance(p.get("content"), str):
+                        parts.append(p["content"])
+                    if isinstance(p.get("input"), dict):
+                        parts.append(json.dumps(p["input"]))
+    return " ".join(parts)
+
+
 def _maybe_tool_call(messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None, tool_choice: Any) -> dict[str, Any] | None:
     if not tools or tool_choice == "none":
         return None
     tool_msgs = [m for m in messages if m.get("role") == "tool"]
-    user_text = _extract_last_user_text(messages)
+    user_text = _conversation_text(messages)
     # Forced function call
     if isinstance(tool_choice, dict) and tool_choice.get("type") == "function":
         fn_name = tool_choice["function"]["name"]

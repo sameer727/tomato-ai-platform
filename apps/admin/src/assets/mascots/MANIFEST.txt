@@ -1,0 +1,16 @@
+Original code-authored Tomato mascot set.
+Identity: round red body, green crown, large eyes, blush, tiny limbs, oversized sneakers.
+Files:
+tomato-budget
+tomato-cache
+tomato-empty
+tomato-error
+tomato-eval
+tomato-gateway
+tomato-hero
+tomato-loading
+tomato-prompt
+tomato-refund
+tomato-routing
+tomato-security
+tomato-success

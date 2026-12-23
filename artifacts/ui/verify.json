@@ -1,0 +1,661 @@
+{
+  "base": "http://127.0.0.1:8080",
+  "generatedAt": "2026-12-23T13:47:37.184Z",
+  "pages": [
+    {
+      "id": "overview",
+      "heading": "TomatoAI",
+      "screenshot": "C:\\Users\\Lenovo\\Tomato AI platform\\artifacts\\ui\\desktop-overview.png",
+      "newConsoleErrors": 0
+    },
+    {
+      "id": "playground",
+      "heading": "Gateway playground",
+      "screenshot": "C:\\Users\\Lenovo\\Tomato AI platform\\artifacts\\ui\\desktop-playground.png",
+      "newConsoleErrors": 0
+    },
+    {
+      "id": "analytics",
+      "heading": "Analytics",
+      "screenshot": "C:\\Users\\Lenovo\\Tomato AI platform\\artifacts\\ui\\desktop-analytics.png",
+      "newConsoleErrors": 0
+    },
+    {
+      "id": "teams",
+      "heading": "Teams & API keys",
+      "screenshot": "C:\\Users\\Lenovo\\Tomato AI platform\\artifacts\\ui\\desktop-teams.png",
+      "newConsoleErrors": 0
+    },
+    {
+      "id": "routing",
+      "heading": "Routing & providers",
+      "screenshot": "C:\\Users\\Lenovo\\Tomato AI platform\\artifacts\\ui\\desktop-routing.png",
+      "newConsoleErrors": 0
+    },
+    {
+      "id": "prompts",
+      "heading": "Prompt registry",
+      "screenshot": "C:\\Users\\Lenovo\\Tomato AI platform\\artifacts\\ui\\desktop-prompts.png",
+      "newConsoleErrors": 0
+    },
+    {
+      "id": "evals",
+      "heading": "2 × 2 evaluations",
+      "screenshot": "C:\\Users\\Lenovo\\Tomato AI platform\\artifacts\\ui\\desktop-evals.png",
+      "newConsoleErrors": 0
+    },
+    {
+      "id": "traces",
+      "heading": "Trace explorer",
+      "screenshot": "C:\\Users\\Lenovo\\Tomato AI platform\\artifacts\\ui\\desktop-traces.png",
+      "newConsoleErrors": 0
+    },
+    {
+      "id": "refund",
+      "heading": "Refund agent",
+      "screenshot": "C:\\Users\\Lenovo\\Tomato AI platform\\artifacts\\ui\\desktop-refund.png",
+      "newConsoleErrors": 0
+    }
+  ],
+  "widths": [
+    {
+      "width": 360,
+      "screenshot": "C:\\Users\\Lenovo\\Tomato AI platform\\artifacts\\ui\\home-360.png",
+      "page": "overview",
+      "horizontalOverflow": false,
+      "scrollWidth": 360,
+      "clientWidth": 360
+    },
+    {
+      "width": 390,
+      "screenshot": "C:\\Users\\Lenovo\\Tomato AI platform\\artifacts\\ui\\home-390.png",
+      "page": "overview",
+      "horizontalOverflow": false,
+      "scrollWidth": 390,
+      "clientWidth": 390
+    },
+    {
+      "width": 768,
+      "screenshot": "C:\\Users\\Lenovo\\Tomato AI platform\\artifacts\\ui\\home-768.png",
+      "page": "overview",
+      "horizontalOverflow": false,
+      "scrollWidth": 768,
+      "clientWidth": 768
+    },
+    {
+      "width": 1024,
+      "screenshot": "C:\\Users\\Lenovo\\Tomato AI platform\\artifacts\\ui\\home-1024.png",
+      "page": "overview",
+      "horizontalOverflow": false,
+      "scrollWidth": 1024,
+      "clientWidth": 1024
+    },
+    {
+      "width": 1440,
+      "screenshot": "C:\\Users\\Lenovo\\Tomato AI platform\\artifacts\\ui\\home-1440.png",
+      "page": "overview",
+      "horizontalOverflow": false,
+      "scrollWidth": 1440,
+      "clientWidth": 1440
+    },
+    {
+      "width": 1920,
+      "screenshot": "C:\\Users\\Lenovo\\Tomato AI platform\\artifacts\\ui\\home-1920.png",
+      "page": "overview",
+      "horizontalOverflow": false,
+      "scrollWidth": 1920,
+      "clientWidth": 1920
+    }
+  ],
+  "consoleErrors": [],
+  "failures": [],
+  "pageOverflows": [
+    {
+      "page": "overview",
+      "width": 360,
+      "horizontalOverflow": false,
+      "scrollWidth": 360,
+      "clientWidth": 360
+    },
+    {
+      "page": "playground",
+      "width": 360,
+      "horizontalOverflow": false,
+      "scrollWidth": 360,
+      "clientWidth": 360
+    },
+    {
+      "page": "analytics",
+      "width": 360,
+      "horizontalOverflow": false,
+      "scrollWidth": 360,
+      "clientWidth": 360
+    },
+    {
+      "page": "teams",
+      "width": 360,
+      "horizontalOverflow": false,
+      "scrollWidth": 360,
+      "clientWidth": 360
+    },
+    {
+      "page": "routing",
+      "width": 360,
+      "horizontalOverflow": false,
+      "scrollWidth": 360,
+      "clientWidth": 360
+    },
+    {
+      "page": "prompts",
+      "width": 360,
+      "horizontalOverflow": false,
+      "scrollWidth": 360,
+      "clientWidth": 360
+    },
+    {
+      "page": "evals",
+      "width": 360,
+      "horizontalOverflow": false,
+      "scrollWidth": 360,
+      "clientWidth": 360
+    },
+    {
+      "page": "traces",
+      "width": 360,
+      "horizontalOverflow": false,
+      "scrollWidth": 360,
+      "clientWidth": 360
+    },
+    {
+      "page": "refund",
+      "width": 360,
+      "horizontalOverflow": false,
+      "scrollWidth": 360,
+      "clientWidth": 360
+    },
+    {
+      "page": "overview",
+      "width": 390,
+      "horizontalOverflow": false,
+      "scrollWidth": 390,
+      "clientWidth": 390
+    },
+    {
+      "page": "playground",
+      "width": 390,
+      "horizontalOverflow": false,
+      "scrollWidth": 390,
+      "clientWidth": 390
+    },
+    {
+      "page": "analytics",
+      "width": 390,
+      "horizontalOverflow": false,
+      "scrollWidth": 390,
+      "clientWidth": 390
+    },
+    {
+      "page": "teams",
+      "width": 390,
+      "horizontalOverflow": false,
+      "scrollWidth": 390,
+      "clientWidth": 390
+    },
+    {
+      "page": "routing",
+      "width": 390,
+      "horizontalOverflow": false,
+      "scrollWidth": 390,
+      "clientWidth": 390
+    },
+    {
+      "page": "prompts",
+      "width": 390,
+      "horizontalOverflow": false,
+      "scrollWidth": 390,
+      "clientWidth": 390
+    },
+    {
+      "page": "evals",
+      "width": 390,
+      "horizontalOverflow": false,
+      "scrollWidth": 390,
+      "clientWidth": 390
+    },
+    {
+      "page": "traces",
+      "width": 390,
+      "horizontalOverflow": false,
+      "scrollWidth": 390,
+      "clientWidth": 390
+    },
+    {
+      "page": "refund",
+      "width": 390,
+      "horizontalOverflow": false,
+      "scrollWidth": 390,
+      "clientWidth": 390
+    },
+    {
+      "page": "overview",
+      "width": 768,
+      "horizontalOverflow": false,
+      "scrollWidth": 768,
+      "clientWidth": 768
+    },
+    {
+      "page": "playground",
+      "width": 768,
+      "horizontalOverflow": false,
+      "scrollWidth": 768,
+      "clientWidth": 768
+    },
+    {
+      "page": "analytics",
+      "width": 768,
+      "horizontalOverflow": false,
+      "scrollWidth": 768,
+      "clientWidth": 768
+    },
+    {
+      "page": "teams",
+      "width": 768,
+      "horizontalOverflow": false,
+      "scrollWidth": 768,
+      "clientWidth": 768
+    },
+    {
+      "page": "routing",
+      "width": 768,
+      "horizontalOverflow": false,
+      "scrollWidth": 768,
+      "clientWidth": 768
+    },
+    {
+      "page": "prompts",
+      "width": 768,
+      "horizontalOverflow": false,
+      "scrollWidth": 768,
+      "clientWidth": 768
+    },
+    {
+      "page": "evals",
+      "width": 768,
+      "horizontalOverflow": false,
+      "scrollWidth": 768,
+      "clientWidth": 768
+    },
+    {
+      "page": "traces",
+      "width": 768,
+      "horizontalOverflow": false,
+      "scrollWidth": 768,
+      "clientWidth": 768
+    },
+    {
+      "page": "refund",
+      "width": 768,
+      "horizontalOverflow": false,
+      "scrollWidth": 768,
+      "clientWidth": 768
+    },
+    {
+      "page": "overview",
+      "width": 1024,
+      "horizontalOverflow": false,
+      "scrollWidth": 1024,
+      "clientWidth": 1024
+    },
+    {
+      "page": "playground",
+      "width": 1024,
+      "horizontalOverflow": false,
+      "scrollWidth": 1024,
+      "clientWidth": 1024
+    },
+    {
+      "page": "analytics",
+      "width": 1024,
+      "horizontalOverflow": false,
+      "scrollWidth": 1024,
+      "clientWidth": 1024
+    },
+    {
+      "page": "teams",
+      "width": 1024,
+      "horizontalOverflow": false,
+      "scrollWidth": 1024,
+      "clientWidth": 1024
+    },
+    {
+      "page": "routing",
+      "width": 1024,
+      "horizontalOverflow": false,
+      "scrollWidth": 1024,
+      "clientWidth": 1024
+    },
+    {
+      "page": "prompts",
+      "width": 1024,
+      "horizontalOverflow": false,
+      "scrollWidth": 1024,
+      "clientWidth": 1024
+    },
+    {
+      "page": "evals",
+      "width": 1024,
+      "horizontalOverflow": false,
+      "scrollWidth": 1024,
+      "clientWidth": 1024
+    },
+    {
+      "page": "traces",
+      "width": 1024,
+      "horizontalOverflow": false,
+      "scrollWidth": 1024,
+      "clientWidth": 1024
+    },
+    {
+      "page": "refund",
+      "width": 1024,
+      "horizontalOverflow": false,
+      "scrollWidth": 1024,
+      "clientWidth": 1024
+    },
+    {
+      "page": "overview",
+      "width": 1440,
+      "horizontalOverflow": false,
+      "scrollWidth": 1440,
+      "clientWidth": 1440
+    },
+    {
+      "page": "playground",
+      "width": 1440,
+      "horizontalOverflow": false,
+      "scrollWidth": 1440,
+      "clientWidth": 1440
+    },
+    {
+      "page": "analytics",
+      "width": 1440,
+      "horizontalOverflow": false,
+      "scrollWidth": 1440,
+      "clientWidth": 1440
+    },
+    {
+      "page": "teams",
+      "width": 1440,
+      "horizontalOverflow": false,
+      "scrollWidth": 1440,
+      "clientWidth": 1440
+    },
+    {
+      "page": "routing",
+      "width": 1440,
+      "horizontalOverflow": false,
+      "scrollWidth": 1440,
+      "clientWidth": 1440
+    },
+    {
+      "page": "prompts",
+      "width": 1440,
+      "horizontalOverflow": false,
+      "scrollWidth": 1440,
+      "clientWidth": 1440
+    },
+    {
+      "page": "evals",
+      "width": 1440,
+      "horizontalOverflow": false,
+      "scrollWidth": 1440,
+      "clientWidth": 1440
+    },
+    {
+      "page": "traces",
+      "width": 1440,
+      "horizontalOverflow": false,
+      "scrollWidth": 1440,
+      "clientWidth": 1440
+    },
+    {
+      "page": "refund",
+      "width": 1440,
+      "horizontalOverflow": false,
+      "scrollWidth": 1440,
+      "clientWidth": 1440
+    },
+    {
+      "page": "overview",
+      "width": 1920,
+      "horizontalOverflow": false,
+      "scrollWidth": 1920,
+      "clientWidth": 1920
+    },
+    {
+      "page": "playground",
+      "width": 1920,
+      "horizontalOverflow": false,
+      "scrollWidth": 1920,
+      "clientWidth": 1920
+    },
+    {
+      "page": "analytics",
+      "width": 1920,
+      "horizontalOverflow": false,
+      "scrollWidth": 1920,
+      "clientWidth": 1920
+    },
+    {
+      "page": "teams",
+      "width": 1920,
+      "horizontalOverflow": false,
+      "scrollWidth": 1920,
+      "clientWidth": 1920
+    },
+    {
+      "page": "routing",
+      "width": 1920,
+      "horizontalOverflow": false,
+      "scrollWidth": 1920,
+      "clientWidth": 1920
+    },
+    {
+      "page": "prompts",
+      "width": 1920,
+      "horizontalOverflow": false,
+      "scrollWidth": 1920,
+      "clientWidth": 1920
+    },
+    {
+      "page": "evals",
+      "width": 1920,
+      "horizontalOverflow": false,
+      "scrollWidth": 1920,
+      "clientWidth": 1920
+    },
+    {
+      "page": "traces",
+      "width": 1920,
+      "horizontalOverflow": false,
+      "scrollWidth": 1920,
+      "clientWidth": 1920
+    },
+    {
+      "page": "refund",
+      "width": 1920,
+      "horizontalOverflow": false,
+      "scrollWidth": 1920,
+      "clientWidth": 1920
+    }
+  ],
+  "mojibake": [],
+  "heroChecks": [
+    {
+      "viewportWidth": 360,
+      "path": "/tomato-hero-3d.png",
+      "width": 1122,
+      "height": 1402,
+      "displayWidth": 200,
+      "displayHeight": 250,
+      "sha256": "a3f6845377243fdbe32570265e03a232924097b0902fbf01e1f53e3393caf975",
+      "ok": true
+    },
+    {
+      "viewportWidth": 390,
+      "path": "/tomato-hero-3d.png",
+      "width": 1122,
+      "height": 1402,
+      "displayWidth": 200,
+      "displayHeight": 250,
+      "sha256": "a3f6845377243fdbe32570265e03a232924097b0902fbf01e1f53e3393caf975",
+      "ok": true
+    },
+    {
+      "viewportWidth": 768,
+      "path": "/tomato-hero-3d.png",
+      "width": 1122,
+      "height": 1402,
+      "displayWidth": 256,
+      "displayHeight": 320,
+      "sha256": "a3f6845377243fdbe32570265e03a232924097b0902fbf01e1f53e3393caf975",
+      "ok": true
+    },
+    {
+      "viewportWidth": 1024,
+      "path": "/tomato-hero-3d.png",
+      "width": 1122,
+      "height": 1402,
+      "displayWidth": 336,
+      "displayHeight": 420,
+      "sha256": "a3f6845377243fdbe32570265e03a232924097b0902fbf01e1f53e3393caf975",
+      "ok": true
+    },
+    {
+      "viewportWidth": 1440,
+      "path": "/tomato-hero-3d.png",
+      "width": 1122,
+      "height": 1402,
+      "displayWidth": 336,
+      "displayHeight": 420,
+      "sha256": "a3f6845377243fdbe32570265e03a232924097b0902fbf01e1f53e3393caf975",
+      "ok": true
+    },
+    {
+      "viewportWidth": 1920,
+      "path": "/tomato-hero-3d.png",
+      "width": 1122,
+      "height": 1402,
+      "displayWidth": 336,
+      "displayHeight": 420,
+      "sha256": "a3f6845377243fdbe32570265e03a232924097b0902fbf01e1f53e3393caf975",
+      "ok": true
+    }
+  ],
+  "mascots": [
+    {
+      "name": "hero",
+      "renderedOnPage": true,
+      "loaded": true
+    },
+    {
+      "name": "gateway",
+      "renderedOnPage": true,
+      "loaded": true
+    },
+    {
+      "name": "routing",
+      "renderedOnPage": true,
+      "loaded": true
+    },
+    {
+      "name": "budget",
+      "renderedOnPage": true,
+      "loaded": true
+    },
+    {
+      "name": "cache",
+      "renderedOnPage": true,
+      "loaded": true
+    },
+    {
+      "name": "security",
+      "renderedOnPage": true,
+      "loaded": true
+    },
+    {
+      "name": "evaluation",
+      "renderedOnPage": false,
+      "loaded": null
+    },
+    {
+      "name": "prompt",
+      "renderedOnPage": true,
+      "loaded": true
+    },
+    {
+      "name": "refund",
+      "renderedOnPage": true,
+      "loaded": true
+    },
+    {
+      "name": "success",
+      "renderedOnPage": false,
+      "loaded": null
+    },
+    {
+      "name": "error",
+      "renderedOnPage": false,
+      "loaded": null
+    },
+    {
+      "name": "empty",
+      "renderedOnPage": false,
+      "loaded": null
+    },
+    {
+      "name": "loading",
+      "renderedOnPage": false,
+      "loaded": null
+    }
+  ],
+  "paletteOpens": true,
+  "paletteHasResults": true,
+  "focusVisible": false,
+  "api": {
+    "/api/admin/metrics": {
+      "status": 200,
+      "ok": true
+    },
+    "/api/admin/teams": {
+      "status": 200,
+      "ok": true
+    },
+    "/api/admin/prompts": {
+      "status": 200,
+      "ok": true
+    },
+    "/api/admin/traces?limit=5": {
+      "status": 200,
+      "ok": true
+    }
+  },
+  "heroFallback": {
+    "ok": true,
+    "src": "/assets/tomato-hero-jOLWEivC.svg",
+    "blockedRequests": 1
+  },
+  "summary": {
+    "pagesChecked": 9,
+    "consoleErrors": 0,
+    "serverFailures": 0,
+    "overflowChecks": 54,
+    "overflowingWidths": [],
+    "overflowingPages": [],
+    "mojibakeHits": 0,
+    "heroChecksPassed": 6,
+    "heroFallbackOk": true,
+    "paletteWorks": true,
+    "apiHealthy": true
+  }
+}

@@ -35,13 +35,13 @@ class UpstreamError(Exception):
 def _openai_endpoint(settings: Settings) -> str:
     if settings.provider_mode == "simulator":
         return f"{settings.simulator_base_url.rstrip('/')}/v1/chat/completions"
-    return "https://api.openai.com/v1/chat/completions"
+    return f"{settings.openai_base_url.rstrip('/')}/chat/completions"
 
 
 def _anthropic_endpoint(settings: Settings) -> str:
     if settings.provider_mode == "simulator":
         return f"{settings.simulator_base_url.rstrip('/')}/v1/messages"
-    return "https://api.anthropic.com/v1/messages"
+    return f"{settings.anthropic_base_url.rstrip('/')}/v1/messages"
 
 
 def _convert_messages_to_anthropic(messages: list[dict[str, Any]]) -> tuple[str | None, list[dict[str, Any]]]:
@@ -117,18 +117,25 @@ def _convert_tool_choice_to_anthropic(tool_choice: Any) -> dict[str, Any] | None
 
 
 def _normalize_openai_usage(raw: dict[str, Any] | None) -> NormalizedUsage:
+    """Normalize OpenAI usage without double counting cached or reasoning tokens.
+
+    ``completion_tokens`` already includes reasoning tokens, and cached prompt tokens are
+    already part of ``prompt_tokens``; both are kept only as priced sub-categories.
+    """
     if not raw:
         return NormalizedUsage()
     prompt_tokens = int(raw.get("prompt_tokens", 0))
     completion_tokens = int(raw.get("completion_tokens", 0))
-    total_tokens = int(raw.get("total_tokens", prompt_tokens + completion_tokens))
+    reported_total = raw.get("total_tokens")
+    total_tokens = int(reported_total) if reported_total is not None else prompt_tokens + completion_tokens
     details = raw.get("prompt_tokens_details") or {}
-    cached = int(details.get("cached_tokens", 0))
+    cached = min(int(details.get("cached_tokens", 0) or 0), prompt_tokens)
     return NormalizedUsage(
         prompt_tokens=prompt_tokens,
         completion_tokens=completion_tokens,
-        total_tokens=total_tokens,
+        total_tokens=max(total_tokens, prompt_tokens + completion_tokens),
         cached_prompt_tokens=cached,
+        reasoning_tokens=int((raw.get("completion_tokens_details") or {}).get("reasoning_tokens", 0) or 0),
     )
 
 
@@ -146,6 +153,7 @@ def _normalize_anthropic_usage(raw: dict[str, Any] | None) -> NormalizedUsage:
         total_tokens=prompt_total + out,
         cache_creation_tokens=cc,
         cache_read_tokens=cr,
+        reasoning_tokens=out if bool(raw.get("reasoning_tokens_included")) else 0,
     )
 
 
@@ -177,6 +185,8 @@ async def call_provider_non_stream(
     try:
         if model.provider == "openai":
             if settings.provider_mode == "live":
+                if not settings.openai_api_key:
+                    raise UpstreamError(503, "provider_not_configured", "OpenAI adapter has no configured API key.", retryable=False)
                 headers["Authorization"] = f"Bearer {settings.openai_api_key}"
             payload: dict[str, Any] = {
                 "model": model.upstream_id,
@@ -226,6 +236,8 @@ async def call_provider_non_stream(
 
         # Anthropic adapter
         if settings.provider_mode == "live":
+            if not settings.anthropic_api_key:
+                raise UpstreamError(503, "provider_not_configured", "Anthropic adapter has no configured API key.", retryable=False)
             headers["x-api-key"] = settings.anthropic_api_key
             headers["anthropic-version"] = settings.anthropic_version
         system_text, ant_messages = _convert_messages_to_anthropic(messages)
@@ -370,6 +382,8 @@ async def stream_provider_events(
 
         # Anthropic streaming adapter -> OpenAI SSE chunks
         if settings.provider_mode == "live":
+            if not settings.anthropic_api_key:
+                raise UpstreamError(503, "provider_not_configured", "Anthropic adapter has no configured API key.", retryable=False)
             headers["x-api-key"] = settings.anthropic_api_key
             headers["anthropic-version"] = settings.anthropic_version
         system_text, ant_messages = _convert_messages_to_anthropic(messages)

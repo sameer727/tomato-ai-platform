@@ -12,7 +12,6 @@ import time
 import uuid
 from typing import Any
 
-import httpx
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from packages.contracts.config import get_settings
@@ -290,12 +289,14 @@ def create_agent_app() -> FastAPI:
         pending_confirmation: dict[str, Any] | None = None
         final_reply = ""
 
-        async with httpx.AsyncClient(timeout=30.0) as client:
+        from services.internal_client import internal_client
+
+        async with internal_client(timeout=30.0) as client:
             for turn in range(6):
                 headers = {
                     "Authorization": f"Bearer {agent_key}",
                     "X-Tomato-Session-Id": session_id,
-                    "X-Tomato-Route": "support",
+                    "X-Tomato-Route": "default",
                 }
                 if chaos and turn == 0:
                     headers["X-Tomato-Chaos"] = f"fail-provider={chaos}"

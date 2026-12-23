@@ -1,3 +1,27 @@
+# Tomato AI Platform — full local production-like stack.
+#
+#   python scripts/bootstrap.py --mode simulator --enable-eval-hooks
+#   docker compose up --build -d
+#   docker compose run --rm ops migrate
+#   docker compose run --rm ops seed
+#   docker compose run --rm ops check-ready
+#
+# The gateway is the only service that receives provider credentials.
+
+x-app-env: &db-env
+  APP_ENV: ${APP_ENV:-local}
+  STORAGE_BACKEND: postgres
+  DATABASE_URL: postgresql://tomato:${POSTGRES_PASSWORD:-tomato_local_pw}@postgres:5432/tomato
+  REDIS_BACKEND: redis
+  REDIS_URL: redis://redis:6379/0
+  KEY_HASH_PEPPER: ${KEY_HASH_PEPPER:?run scripts/bootstrap.py first}
+  ADMIN_SESSION_SECRET: ${ADMIN_SESSION_SECRET:?run scripts/bootstrap.py first}
+  ADMIN_BOOTSTRAP_PASSWORD: ${ADMIN_BOOTSTRAP_PASSWORD:-tomato-admin-local}
+  TOMATO_EVAL_HOOKS: ${TOMATO_EVAL_HOOKS:-false}
+  PROVIDER_MODE: ${PROVIDER_MODE:-simulator}
+  PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:8080}
+  INTERNAL_GATEWAY_URL: http://gateway:8000/v1
+
 services:
   postgres:
     image: pgvector/pgvector:pg16
@@ -9,10 +33,10 @@ services:
       - pgdata:/var/lib/postgresql/data
       - ./db/migrations/001_postgres_pgvector.sql:/docker-entrypoint-initdb.d/001_init.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U tomato"]
+      test: ["CMD-SHELL", "pg_isready -U tomato -d tomato"]
       interval: 5s
       timeout: 3s
-      retries: 10
+      retries: 12
 
   redis:
     image: redis:7-alpine
@@ -20,43 +44,123 @@ services:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
       timeout: 3s
-      retries: 10
+      retries: 12
 
   simulator:
     build: .
     command: ["uvicorn", "services.simulator.app:app", "--host", "0.0.0.0", "--port", "8005"]
-    profiles: ["simulator"]
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8005/health/live')\""]
+      interval: 5s
+      timeout: 3s
+      retries: 10
 
   gateway:
     build: .
     command: ["uvicorn", "services.gateway.app:app", "--host", "0.0.0.0", "--port", "8000"]
-    env_file: .env
+    env_file:
+      - .env
     environment:
+      <<: *db-env
       SIMULATOR_BASE_URL: http://simulator:8005
+      EMBEDDING_BACKEND: ${COMPOSE_EMBEDDING_BACKEND:-minilm}
+      EMBEDDING_MODEL: sentence-transformers/all-MiniLM-L6-v2
+      DEFAULT_RPM: ${DEFAULT_RPM:-60}
+      DEFAULT_TOKEN_BUDGET: ${DEFAULT_TOKEN_BUDGET:-250000}
+      DEFAULT_BUDGET_INR: ${DEFAULT_BUDGET_INR:-100}
+      EVAL_GLOBAL_BUDGET_INR: ${EVAL_GLOBAL_BUDGET_INR:-1000}
+      EVAL_TEAM_TTL_HOURS: ${EVAL_TEAM_TTL_HOURS:-24}
+      CACHE_SIMILARITY_THRESHOLD: ${CACHE_SIMILARITY_THRESHOLD:-0.93}
+      CACHE_TTL_SECONDS: ${CACHE_TTL_SECONDS:-900}
+      SHADOW_ENABLED: ${SHADOW_ENABLED:-false}
+      SHADOW_SAMPLE_RATE: ${SHADOW_SAMPLE_RATE:-0.1}
+      SHADOW_BUDGET_INR: ${SHADOW_BUDGET_INR:-25}
+      MODEL_CATALOG_PATH: /app/config/models.json
+      USD_INR: ${USD_INR:-84.0}
+      REQUEST_DEADLINE_MS: ${REQUEST_DEADLINE_MS:-45000}
+      FIRST_EVENT_TIMEOUT_MS: ${FIRST_EVENT_TIMEOUT_MS:-8000}
+      STREAM_IDLE_TIMEOUT_MS: ${STREAM_IDLE_TIMEOUT_MS:-12000}
+      BREAKER_FAILURE_THRESHOLD: ${BREAKER_FAILURE_THRESHOLD:-5}
+      BREAKER_WINDOW_SECONDS: ${BREAKER_WINDOW_SECONDS:-30}
+      BREAKER_OPEN_SECONDS: ${BREAKER_OPEN_SECONDS:-30}
+      TRACE_BUFFER_SIZE: ${TRACE_BUFFER_SIZE:-10000}
+      TRACE_BATCH_SIZE: ${TRACE_BATCH_SIZE:-50}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      simulator:
+        condition: service_started
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/live')\""]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  control:
+    build: .
+    command: ["uvicorn", "services.control.app:app", "--host", "0.0.0.0", "--port", "8001"]
+    environment:
+      <<: *db-env
+      SIMULATOR_BASE_URL: http://simulator:8005
+      DEFAULT_RPM: ${DEFAULT_RPM:-60}
+      DEFAULT_TOKEN_BUDGET: ${DEFAULT_TOKEN_BUDGET:-250000}
+      DEFAULT_BUDGET_INR: ${DEFAULT_BUDGET_INR:-100}
+      EVAL_GLOBAL_BUDGET_INR: ${EVAL_GLOBAL_BUDGET_INR:-1000}
+      EVAL_TEAM_TTL_HOURS: ${EVAL_TEAM_TTL_HOURS:-24}
+      CACHE_SIMILARITY_THRESHOLD: ${CACHE_SIMILARITY_THRESHOLD:-0.93}
+      CACHE_TTL_SECONDS: ${CACHE_TTL_SECONDS:-900}
+      MODEL_CATALOG_PATH: /app/config/models.json
     depends_on:
       postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
 
-  control:
-    build: .
-    command: ["uvicorn", "services.control.app:app", "--host", "0.0.0.0", "--port", "8001"]
-    env_file: .env
-    environment:
-      INTERNAL_GATEWAY_URL: http://gateway:8000/v1
-    depends_on:
-      - gateway
-
   refund_agent:
     build: .
     command: ["uvicorn", "services.refund_agent.app:app", "--host", "0.0.0.0", "--port", "8002"]
     environment:
-      INTERNAL_GATEWAY_URL: http://gateway:8000/v1
+      <<: *db-env
       AGENT_GATEWAY_KEY: ${AGENT_GATEWAY_KEY:-}
-      SQLITE_PATH: /app/data/tomato.db
     depends_on:
-      - gateway
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      gateway:
+        condition: service_healthy
+
+  trace_worker:
+    build: .
+    command: ["python", "-m", "services.trace_worker.worker"]
+    environment:
+      <<: *db-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  eval_worker:
+    build: .
+    command: ["python", "-m", "services.eval_worker.main"]
+    environment:
+      <<: *db-env
+      EVAL_GATEWAY_KEY: ${EVAL_GATEWAY_KEY:-}
+      MODEL_CATALOG_PATH: /app/config/models.json
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      gateway:
+        condition: service_healthy
+
+  admin:
+    build: .
+    command: ["python", "-m", "http.server", "8080", "--bind", "0.0.0.0", "--directory", "/app/apps/admin/dist"]
 
   edge:
     image: caddy:2-alpine
@@ -65,9 +169,29 @@ services:
     volumes:
       - ./infra/Caddyfile:/etc/caddy/Caddyfile:ro
     depends_on:
-      - gateway
-      - control
-      - refund_agent
+      gateway:
+        condition: service_healthy
+      control:
+        condition: service_started
+      refund_agent:
+        condition: service_started
+      admin:
+        condition: service_started
+
+  ops:
+    build: .
+    command: ["python", "-m", "scripts.ops", "check-ready"]
+    env_file:
+      - .env
+    environment:
+      <<: *db-env
+      SIMULATOR_BASE_URL: http://simulator:8005
+      MODEL_CATALOG_PATH: /app/config/models.json
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
 
 volumes:
   pgdata:

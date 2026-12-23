@@ -71,9 +71,15 @@ class Settings(BaseModel):
 
     openai_api_key: str = Field(default_factory=lambda: os.getenv("OPENAI_API_KEY", ""))
     openai_model: str = Field(default_factory=lambda: os.getenv("OPENAI_MODEL", "gpt-4o-mini"))
+    openai_base_url: str = Field(default_factory=lambda: os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1"))
     anthropic_api_key: str = Field(default_factory=lambda: os.getenv("ANTHROPIC_API_KEY", ""))
     anthropic_model: str = Field(default_factory=lambda: os.getenv("ANTHROPIC_MODEL", "claude-3-5-haiku-20241022"))
     anthropic_version: str = Field(default_factory=lambda: os.getenv("ANTHROPIC_VERSION", "2023-06-01"))
+    anthropic_base_url: str = Field(default_factory=lambda: os.getenv("ANTHROPIC_BASE_URL", "https://api.anthropic.com"))
+    provider_account_label: str = Field(
+        default_factory=lambda: os.getenv("PROVIDER_ACCOUNT_LABEL", ""),
+        description="Optional disclosure label when both adapters share one upstream account.",
+    )
     simulator_base_url: str = Field(default_factory=lambda: os.getenv("SIMULATOR_BASE_URL", "http://localhost:8005"))
 
     model_catalog_path: str = Field(
@@ -99,7 +105,8 @@ class Settings(BaseModel):
     eval_global_budget_inr: float = Field(default_factory=lambda: float(os.getenv("EVAL_GLOBAL_BUDGET_INR", "1000")))
     eval_team_ttl_hours: int = Field(default_factory=lambda: int(os.getenv("EVAL_TEAM_TTL_HOURS", "24")))
 
-    embedding_backend: str = Field(default_factory=lambda: os.getenv("EMBEDDING_BACKEND", "local-tfidf"))
+    embedding_backend: str = Field(default_factory=lambda: os.getenv("EMBEDDING_BACKEND", "auto"))
+    embedding_timeout_ms: int = Field(default_factory=lambda: int(os.getenv("EMBEDDING_TIMEOUT_MS", "250")))
     embedding_model: str = Field(
         default_factory=lambda: os.getenv("EMBEDDING_MODEL", "sentence-transformers/all-MiniLM-L6-v2")
     )
@@ -134,17 +141,55 @@ class Settings(BaseModel):
             providers.append("anthropic")
         return providers
 
+    def provider_disclosure(self) -> dict[str, Any]:
+        """Describe honestly whether the adapters share one upstream account.
+
+        A single vendor account exposed through two wire formats still produces two
+        real HTTP adapters, but it is not independent provider redundancy.
+        """
+        same_account = bool(
+            self.provider_account_label
+            or (
+                self.openai_api_key
+                and self.anthropic_api_key
+                and self.openai_api_key == self.anthropic_api_key
+            )
+        )
+        return {
+            "shared_upstream_account": same_account,
+            "label": self.provider_account_label or ("shared-account" if same_account else ""),
+            "independent_provider_redundancy": not same_account,
+        }
+
     def live_readiness(self) -> dict[str, Any]:
         missing = []
         if not self.openai_api_key:
             missing.append("OPENAI_API_KEY")
         if not self.anthropic_api_key:
             missing.append("ANTHROPIC_API_KEY")
+        catalog_models = []
+        try:
+            catalog_models = load_catalog(self.model_catalog_path).models
+        except Exception as exc:  # pragma: no cover - surfaced in readiness payload
+            missing.append(f"MODEL_CATALOG_PATH ({exc.__class__.__name__})")
+        live_entries = [m for m in catalog_models if m.mode == "live"]
+        live_providers = {m.provider for m in live_entries}
+        for provider in self.configured_providers():
+            if provider not in live_providers:
+                missing.append(f"live catalog entry for {provider}")
+        incomplete = [
+            m.alias
+            for m in live_entries
+            if not m.source_url or not m.effective_date or m.pricing_per_million.input <= 0
+        ]
+        if incomplete:
+            missing.append(f"complete pricing metadata for {', '.join(incomplete)}")
         return {
             "provider_mode": self.provider_mode,
             "configured_providers": self.configured_providers(),
             "live_ready": len(missing) == 0,
             "missing_credentials": missing,
+            "disclosure": self.provider_disclosure(),
         }
 
 
@@ -153,10 +198,16 @@ def get_settings() -> Settings:
     return Settings()
 
 
-def load_catalog(path: str | None = None) -> ModelCatalog:
-    target = Path(path or get_settings().model_catalog_path)
-    data = json.loads(target.read_text(encoding="utf-8"))
+@lru_cache(maxsize=8)
+def _load_catalog_cached(target_str: str, mtime_ns: int) -> ModelCatalog:
+    del mtime_ns
+    data = json.loads(Path(target_str).read_text(encoding="utf-8"))
     return ModelCatalog.model_validate(data)
+
+
+def load_catalog(path: str | None = None) -> ModelCatalog:
+    target = Path(path or get_settings().model_catalog_path).resolve()
+    return _load_catalog_cached(str(target), target.stat().st_mtime_ns)
 
 
 def get_active_models(settings: Settings | None = None) -> list[ModelCatalogEntry]:

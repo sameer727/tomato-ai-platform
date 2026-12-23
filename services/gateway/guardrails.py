@@ -6,7 +6,8 @@ import re
 import unicodedata
 from typing import Any
 
-from jsonschema import Draft202012Validator, ValidationError
+from jsonschema import Draft202012Validator, SchemaError, ValidationError
+from jsonschema.validators import validator_for
 from packages.contracts.models import TomatoError
 
 # Devanagari digit translation table (०-९ -> 0-9)
@@ -97,6 +98,46 @@ def redact_text(
     return "".join(pieces), counts
 
 
+def _reject_remote_refs(value: Any, depth: int = 0) -> None:
+    """Disable remote reference resolution: only local #/... refs are permitted."""
+    if depth > 20:
+        raise TomatoError(400, "invalid_request", "JSON schema nesting is too deep.", param="response_format")
+    if isinstance(value, dict):
+        for k, v in value.items():
+            if k in ("$ref", "$dynamicRef") and isinstance(v, str) and not v.startswith("#"):
+                raise TomatoError(400, "invalid_request", "Remote JSON schema references are not supported.", param="response_format")
+            _reject_remote_refs(v, depth + 1)
+    elif isinstance(value, list):
+        for v in value:
+            _reject_remote_refs(v, depth + 1)
+
+
+def validate_tool_schemas(tools: list[dict[str, Any]]) -> None:
+    """Validate tool declarations before dispatch (bounded, offline, no remote refs)."""
+    if len(tools) > 64:
+        raise TomatoError(400, "invalid_request", "Too many tool definitions (max 64).", param="tools")
+    for tool in tools:
+        if tool.get("type") != "function":
+            raise TomatoError(400, "unsupported_parameter", "Only function tools are supported.", param="tools")
+        fn = tool.get("function") or {}
+        name = fn.get("name")
+        if not isinstance(name, str) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", name):
+            raise TomatoError(400, "invalid_request", "Invalid tool function name.", param="tools")
+        params = fn.get("parameters")
+        if params is not None:
+            if not isinstance(params, dict):
+                raise TomatoError(400, "invalid_request", "Tool parameters must be a JSON schema object.", param="tools")
+            _reject_remote_refs(params)
+            try:
+                Draft202012Validator.check_schema(params)
+            except SchemaError as exc:
+                raise TomatoError(400, "invalid_request", f"Invalid schema for tool '{name}'.", param="tools") from exc
+
+
+def validate_confirmation_requirements(content: str) -> None:
+    """Placeholder hook kept for symmetry; confirmation policy is enforced server-side in the agent."""
+
+
 def sanitize_messages(messages: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], dict[str, int]]:
     """Sanitize all message text, parts, tool calls, and tool results consistently within a request."""
     repl_map: dict[str, str] = {}
@@ -142,6 +183,27 @@ def sanitize_messages(messages: list[dict[str, Any]]) -> tuple[list[dict[str, An
         sanitized.append(new_msg)
 
     return sanitized, counts
+
+
+def sanitize_tools(tools: list[dict[str, Any]] | None) -> tuple[list[dict[str, Any]] | None, dict[str, int]]:
+    """Redact PII from tool names/descriptions/parameter schemas before any outbound call."""
+    if not tools:
+        return tools, {}
+    repl_map: dict[str, str] = {}
+    counts: dict[str, int] = {}
+
+    def _walk(value: Any) -> Any:
+        nonlocal counts
+        if isinstance(value, str):
+            out, counts = redact_text(value, repl_map, counts)
+            return out
+        if isinstance(value, dict):
+            return {k: _walk(v) for k, v in value.items()}
+        if isinstance(value, list):
+            return [_walk(v) for v in value]
+        return value
+
+    return [_walk(t) for t in tools], counts
 
 
 def check_blocked_topics(texts: list[str], blocked_topics: list[str]) -> str | None:
@@ -230,12 +292,18 @@ def validate_json_response_format(content: str, response_format: dict[str, Any])
         schema = js.get("schema")
         if not isinstance(schema, dict):
             raise TomatoError(400, "invalid_request", "response_format.json_schema.schema must be an object.", param="response_format")
+        _reject_remote_refs(schema)
+        try:
+            cls = validator_for(schema)
+            cls.check_schema(schema)
+        except SchemaError as exc:
+            raise TomatoError(400, "invalid_request", "The supplied JSON schema is invalid.", param="response_format.json_schema.schema") from exc
         try:
             obj = json.loads(content)
         except Exception:
             return False, None, "$ (invalid json)"
         try:
-            validator = Draft202012Validator(schema)
+            validator = cls(schema)
             validator.validate(obj)
             return True, json.dumps(obj), None
         except ValidationError as exc:

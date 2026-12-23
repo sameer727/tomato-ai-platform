@@ -28,7 +28,7 @@ from services.gateway.guardrails import (
     sanitize_messages,
     validate_json_response_format,
 )
-from services.gateway.limits import SlidingWindowRateLimiter
+from services.gateway.limits import MemoryRateLimiter
 from services.gateway.routing import assign_ab_variant, rank_candidates
 from services.gateway.telemetry import AsyncTracePipeline
 from services.mcp_server.server import compute_local_day_utc_range, get_top_spending_teams
@@ -95,13 +95,13 @@ def test_circuit_breaker_open_half_open_close():
 # ── M3: Rate Limits, Fixture Pricing & Concurrency Race ───────────────────────
 
 def test_sliding_window_rpm():
-    rl = SlidingWindowRateLimiter(window_seconds=60.0)
-    assert rl.check_and_admit("k1", 2, now=10.0) == (True, 0)
-    assert rl.check_and_admit("k1", 2, now=20.0) == (True, 0)
-    allowed, retry = rl.check_and_admit("k1", 2, now=30.0)
+    rl = MemoryRateLimiter(window_seconds=60.0)
+    assert asyncio.run(rl.check_and_admit("k1", 2, now=10.0)) == (True, 0)
+    assert asyncio.run(rl.check_and_admit("k1", 2, now=20.0)) == (True, 0)
+    allowed, retry = asyncio.run(rl.check_and_admit("k1", 2, now=30.0))
     assert allowed is False and retry >= 39
-    assert rl.check_and_admit("k2", 2, now=30.0) == (True, 0)  # independent key
-    assert rl.check_and_admit("k1", 2, now=71.0) == (True, 0)  # window slid
+    assert asyncio.run(rl.check_and_admit("k2", 2, now=30.0)) == (True, 0)  # independent key
+    assert asyncio.run(rl.check_and_admit("k1", 2, now=71.0)) == (True, 0)  # window slid
 
 
 def test_fixture_pricing_math():

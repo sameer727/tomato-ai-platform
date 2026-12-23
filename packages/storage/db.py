@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 import threading
+import time
 import uuid
 from contextlib import contextmanager
 from pathlib import Path
@@ -238,6 +240,7 @@ CREATE TABLE IF NOT EXISTS traces (
     total_latency_ms REAL NOT NULL DEFAULT 0.0,
     first_content_ms REAL NULL,
     overhead_ms REAL NULL,
+    full_overhead_ms REAL NULL,
     prompt_tokens INTEGER NOT NULL DEFAULT 0,
     completion_tokens INTEGER NOT NULL DEFAULT 0,
     total_tokens INTEGER NOT NULL DEFAULT 0,
@@ -353,43 +356,201 @@ CREATE TABLE IF NOT EXISTS audit_events (
 """
 
 
-class TomatoDB:
-    """Thread-safe SQLite database layer mirroring the PostgreSQL schema.
+def translate_postgres_sql(sql: str) -> str:
+    """Translate the small SQLite dialect surface used by this repository to PostgreSQL.
 
-    Provides atomic transactions (BEGIN IMMEDIATE) for budget reservations,
-    idempotent settlement, prompt promotion, and refund writes.
+    * ``?`` positional placeholders -> ``%s``
+    * ``INSERT OR IGNORE INTO ...`` -> ``INSERT INTO ... ON CONFLICT DO NOTHING``
+    """
+    translated = sql.replace("?", "%s")
+    if "INSERT OR IGNORE INTO" in translated:
+        translated = translated.replace("INSERT OR IGNORE INTO", "INSERT INTO")
+        stripped = translated.rstrip()
+        if stripped.endswith(";"):
+            translated = stripped[:-1] + " ON CONFLICT DO NOTHING;"
+        else:
+            translated = stripped + " ON CONFLICT DO NOTHING"
+    return translated
+
+
+class PgRow(dict):
+    """Minimal sqlite3.Row-compatible mapping supporting key and positional access."""
+
+    def __getitem__(self, key: Any) -> Any:
+        if isinstance(key, int):
+            return list(self.values())[key]
+        return super().__getitem__(key)
+
+
+class _PgResult:
+    def __init__(self, cursor: Any) -> None:
+        self._cursor = cursor
+
+    @property
+    def rowcount(self) -> int:
+        return int(self._cursor.rowcount or 0)
+
+    def fetchone(self) -> PgRow | None:
+        row = self._cursor.fetchone()
+        return PgRow(row) if row is not None else None
+
+    def fetchall(self) -> list[PgRow]:
+        return [PgRow(r) for r in self._cursor.fetchall()]
+
+
+class PgConn:
+    """Adapter exposing the small DB-API surface the gateway/control code relies on."""
+
+    def __init__(self, raw: Any) -> None:
+        self.raw = raw
+
+    def execute(self, sql: str, params: tuple[Any, ...] | list[Any] = ()) -> _PgResult:
+        from psycopg.rows import dict_row
+
+        cur = self.raw.cursor(row_factory=dict_row)
+        cur.execute(translate_postgres_sql(sql), tuple(params) if params else None)
+        return _PgResult(cur)
+
+    def executescript(self, script: str) -> None:
+        for statement in _split_sql_script(script):
+            self.execute(statement)
+
+
+def _split_sql_script(script: str) -> list[str]:
+    out: list[str] = []
+    buf: list[str] = []
+    for line in script.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("--"):
+            continue
+        buf.append(line)
+        if stripped.endswith(";"):
+            stmt = "\n".join(buf).strip()
+            if stmt:
+                out.append(stmt)
+            buf = []
+    tail = "\n".join(buf).strip()
+    if tail:
+        out.append(tail)
+    return out
+
+
+class TomatoDB:
+    """Thread-safe repository supporting SQLite (local) and PostgreSQL (Compose/prod).
+
+    SQLite uses one WAL connection guarded by an in-process lock with BEGIN IMMEDIATE
+    transactions. PostgreSQL uses psycopg with the same SQL surface (see
+    ``translate_postgres_sql``) so replicas share budget rows, ledgers and traces.
     """
 
     def __init__(self, path: str | None = None) -> None:
         settings = get_settings()
-        self.path = path or settings.sqlite_path
-        if self.path != ":memory:":
-            Path(self.path).parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.RLock()
-        self._conn = sqlite3.connect(self.path, check_same_thread=False, timeout=10.0)
-        self._conn.row_factory = sqlite3.Row
-        self.migrate()
+        self._write_lock = threading.Lock()
+        use_postgres = path is None and settings.storage_backend == "postgres"
+        self.backend = "postgres" if use_postgres else "sqlite"
+        self.pool = None
+        if use_postgres:
+            if not settings.database_url:
+                raise RuntimeError("STORAGE_BACKEND=postgres requires DATABASE_URL")
+            import psycopg  # type: ignore[import-not-found]
+
+            self.path = settings.database_url
+            self._conn = None
+            self._pg = psycopg.connect(settings.database_url, autocommit=True, connect_timeout=10)
+            self.migrate()
+        else:
+            self.path = path or settings.sqlite_path
+            if self.path != ":memory:":
+                Path(self.path).parent.mkdir(parents=True, exist_ok=True)
+            self._memory = self.path == ":memory:"
+            self._local = threading.local()
+            self._connections: list[sqlite3.Connection] = []
+            self._conn = self._new_sqlite_connection()
+            self.migrate()
+
+    def _new_sqlite_connection(self) -> sqlite3.Connection:
+        conn = sqlite3.connect(self.path, check_same_thread=False, timeout=15.0)
+        conn.row_factory = sqlite3.Row
+        if not getattr(self, "_memory", False):
+            conn.execute("PRAGMA journal_mode=WAL")
+            conn.execute("PRAGMA synchronous=NORMAL")
+            conn.execute("PRAGMA busy_timeout=15000")
+        conn.execute("PRAGMA foreign_keys=ON")
+        self._connections.append(conn)
+        return conn
+
+    def _sqlite_conn(self) -> sqlite3.Connection:
+        if getattr(self, "_memory", False):
+            return self._conn
+        conn = getattr(self._local, "conn", None)
+        if conn is None:
+            conn = self._new_sqlite_connection()
+            self._local.conn = conn
+        return conn
 
     def migrate(self) -> None:
         with self._lock:
+            if self.backend == "postgres":
+                migration = Path(__file__).resolve().parents[2] / "db" / "migrations" / "001_postgres_pgvector.sql"
+                PgConn(self._pg).executescript(migration.read_text(encoding="utf-8"))
+                return
             self._conn.executescript(_SCHEMA_SQL)
+            cols = {r[1] for r in self._conn.execute("PRAGMA table_info(traces)").fetchall()}
+            if "full_overhead_ms" not in cols:
+                self._conn.execute("ALTER TABLE traces ADD COLUMN full_overhead_ms REAL NULL")
             self._conn.commit()
 
     @contextmanager
-    def tx(self) -> Iterator[sqlite3.Connection]:
-        with self._lock:
-            self._conn.execute("BEGIN IMMEDIATE")
+    def tx(self) -> Iterator[Any]:
+        if self.backend == "postgres":
+            with self._lock:
+                conn = PgConn(self._pg)
+                self._pg.execute("BEGIN")
+                try:
+                    yield conn
+                    self._pg.execute("COMMIT")
+                except Exception:
+                    self._pg.execute("ROLLBACK")
+                    raise
+            return
+        with self._write_lock:
+            conn = self._sqlite_conn()
+            conn.execute("BEGIN IMMEDIATE")
             try:
-                yield self._conn
-                self._conn.commit()
+                yield conn
+                conn.commit()
             except Exception:
-                self._conn.rollback()
+                conn.rollback()
                 raise
 
     @contextmanager
-    def read(self) -> Iterator[sqlite3.Connection]:
-        with self._lock:
-            yield self._conn
+    def read(self) -> Iterator[Any]:
+        if self.backend == "postgres":
+            with self._lock:
+                yield PgConn(self._pg)
+            return
+        yield self._sqlite_conn()
+
+    def list_tables(self) -> list[str]:
+        if self.backend == "postgres":
+            with self.read() as conn:
+                rows = conn.execute(
+                    "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' ORDER BY table_name"
+                ).fetchall()
+            return [str(r[0]) for r in rows]
+        with self.read() as conn:
+            rows = conn.execute("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name").fetchall()
+        return [str(r[0]) for r in rows]
+
+    def health(self) -> dict[str, Any]:
+        started = time.monotonic()
+        try:
+            with self.read() as conn:
+                conn.execute("SELECT 1").fetchone()
+            return {"backend": self.backend, "ok": True, "ping_ms": round((time.monotonic() - started) * 1000.0, 2)}
+        except Exception as exc:
+            return {"backend": self.backend, "ok": False, "error": exc.__class__.__name__}
 
     def ensure_budget_period(
         self, conn: sqlite3.Connection, team_id: str, period: str | None = None
@@ -446,7 +607,14 @@ class TomatoDB:
 
     def close(self) -> None:
         with self._lock:
-            self._conn.close()
+            if self.backend == "postgres":
+                self._pg.close()
+            else:
+                for conn in list(getattr(self, "_connections", [])):
+                    try:
+                        conn.close()
+                    except Exception:
+                        pass
 
 
 _db_instance: TomatoDB | None = None

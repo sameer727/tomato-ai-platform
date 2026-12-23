@@ -1,7 +1,7 @@
-"""M4: Semantic cache with 384-d cosine similarity, scope binding, and critical-slot guards."""
+"""M4: Semantic cache with pinned MiniLM embeddings, scope binding and critical-slot guards."""
 from __future__ import annotations
 
-import hashlib
+import asyncio
 import json
 import re
 import time
@@ -11,30 +11,8 @@ from typing import Any
 import numpy as np
 from packages.contracts.security import sha256_text
 from packages.storage.db import TomatoDB
-
-# Lightweight stopwords and synonyms for strong offline paraphrase matching
-_STOPWORDS = frozenset({
-    "a", "an", "the", "is", "are", "was", "were", "will", "would", "can", "could",
-    "do", "does", "did", "to", "for", "of", "in", "on", "at", "by", "it", "my",
-    "your", "please", "me", "i", "we", "you", "be", "have", "has", "had",
-})
-
-_SYNONYMS = {
-    "take": "duration",
-    "takes": "duration",
-    "long": "duration",
-    "days": "day",
-    "refunds": "refund",
-    "refunding": "refund",
-    "orders": "order",
-    "cancelled": "cancel",
-    "canceled": "cancel",
-    "cancelling": "cancel",
-    "window": "period",
-    "period": "period",
-    "get": "receive",
-    "receive": "receive",
-}
+from packages.storage.vector_store import PostgresVectorStore, select_store
+from services.gateway.embeddings import get_embedder
 
 _NEGATION_WORDS = frozenset({"not", "no", "never", "without", "undelivered", "unpaid", "non", "cant", "cannot"})
 _INTENT_WORDS = frozenset({"when", "where", "how", "can", "why", "who", "what"})
@@ -43,37 +21,13 @@ _NUMBER_RE = re.compile(r"\b\d+(?:\.\d+)?\b")
 
 
 def embed_text_384(text: str) -> np.ndarray:
-    """Deterministic 384-dimensional normalized feature-hashed vector embedding.
+    """Embed through the pinned local model, falling back to the documented hash embedder."""
+    vec = get_embedder().embed_one(text)
+    if vec is None:
+        from services.gateway.embeddings import _hash_embed
 
-    In Docker/prod with sentence-transformers installed, `all-MiniLM-L6-v2` produces
-    384-d vectors through the exact same interface and cosine similarity math.
-    """
-    tokens = re.findall(r"[a-z0-9]+", text.lower())
-    filtered = [_SYNONYMS.get(t, t) for t in tokens if t not in _STOPWORDS]
-    if not filtered:
-        filtered = tokens or ["empty"]
-
-    vec = np.zeros(384, dtype=np.float32)
-    # Unigrams + bigrams + character trigrams for robust paraphrase similarity
-    features: list[tuple[str, float]] = []
-    for tok in filtered:
-        features.append((f"w:{tok}", 2.0))
-        if len(tok) >= 4:
-            for i in range(len(tok) - 2):
-                features.append((f"c:{tok[i:i+3]}", 0.35))
-    for i in range(len(filtered) - 1):
-        features.append((f"b:{filtered[i]}_{filtered[i+1]}", 1.2))
-
-    for feat, weight in features:
-        h = hashlib.blake2b(feat.encode("utf-8"), digest_size=8).digest()
-        idx = int.from_bytes(h[:4], "little") % 384
-        sign = 1.0 if (h[4] & 1) == 0 else -1.0
-        vec[idx] += sign * weight
-
-    norm = float(np.linalg.norm(vec))
-    if norm > 0:
-        vec /= norm
-    return vec
+        return _hash_embed(text)
+    return np.asarray(vec, dtype=np.float32)
 
 
 def cosine_similarity(a: np.ndarray, b: np.ndarray) -> float:
@@ -84,14 +38,13 @@ def cosine_similarity(a: np.ndarray, b: np.ndarray) -> float:
 
 
 def extract_slot_signature(text: str) -> str:
-    """Protect meaning: numbers, units, negation/polarity, state words, and question intent."""
+    """Protect meaning: numbers, states, negation/polarity buckets and question intent."""
     low = text.lower()
     tokens = re.findall(r"[a-z0-9]+", low)
     numbers = sorted(_NUMBER_RE.findall(low))
     negations = sorted(t for t in tokens if t in _NEGATION_WORDS)
     state_flags = sorted(t for t in tokens if t in {"delivered", "undelivered", "paid", "unpaid", "refunded", "cancelled"})
     intents = sorted(t for t in tokens[:3] if t in _INTENT_WORDS)
-    # Distinguish "how long" (timing) vs "can i" (eligibility) vs "when" (timing)
     if "how long" in low or "when" in low:
         intent_bucket = "timing"
     elif "can i" in low or "eligible" in low:
@@ -164,6 +117,10 @@ def build_scope_hash(
     model_alias: str,
     system_text: str,
     embedding_backend: str,
+    generation_settings: dict[str, Any] | None = None,
+    knowledge_revision: str = "none",
+    safety_revision: str = "default",
+    locale: str = "en",
 ) -> str:
     payload = {
         "team_id": team_id,
@@ -174,8 +131,31 @@ def build_scope_hash(
         "model_alias": model_alias,
         "system": sha256_text(system_text),
         "embedder": embedding_backend,
+        "generation": generation_settings or {},
+        "knowledge_rev": knowledge_revision,
+        "safety_rev": safety_revision,
+        "locale": locale,
     }
     return sha256_text(json.dumps(payload, sort_keys=True))
+
+
+_REFUSAL_PATTERNS = (
+    "i cannot help", "i can't help", "i am unable", "i'm unable", "as an ai",
+    "i won't", "i will not provide", "cannot assist", "can't assist",
+)
+
+
+def response_is_cache_safe(answer: str) -> bool:
+    """Only cache bounded, non-refusal answers that contain no detectable PII."""
+    from services.gateway.guardrails import redact_text
+
+    if not answer or len(answer) > 4000:
+        return False
+    low = answer.lower()
+    if any(p in low for p in _REFUSAL_PATTERNS):
+        return False
+    redacted, counts = redact_text(answer)
+    return not counts and redacted == answer
 
 
 def lookup_cache(
@@ -190,40 +170,39 @@ def lookup_cache(
     ts = time.time() if now is None else now
     slot_hash = extract_slot_signature(query)
     qvec = embed_text_384(query)
-
-    with db.read() as conn:
-        rows = conn.execute(
-            """
-            SELECT id, provider, model_alias, answer, embedding_json
-            FROM semantic_cache
-            WHERE team_id = ? AND scope_hash = ? AND slot_hash = ? AND expires_at > ?
-            """,
-            (team_id, scope_hash, slot_hash, ts),
-        ).fetchall()
-
-    if not rows:
+    store = select_store(db)
+    hits = store.lookup(
+        team_id=team_id, scope_hash=scope_hash, slot_hash=slot_hash,
+        query_vec=qvec, threshold=threshold, now=ts,
+    )
+    if not hits:
         return None
-
-    scored: list[tuple[float, dict[str, Any]]] = []
-    for r in rows:
-        vec = np.array(json.loads(r["embedding_json"]), dtype=np.float32)
-        sim = cosine_similarity(qvec, vec)
-        scored.append((sim, dict(r)))
-    scored.sort(key=lambda item: item[0], reverse=True)
-
-    best_sim, best = scored[0]
-    if best_sim < threshold:
-        return None
-    # Ambiguity check: if top 2 neighbors agree on similarity but disagree on answer, miss safely
-    if len(scored) >= 2 and scored[1][0] >= threshold and scored[1][1]["answer"] != best["answer"]:
+    best = hits[0]
+    if len(hits) >= 2 and hits[1]["row"]["answer"] != best["row"]["answer"]:
         return None
     return {
-        "id": best["id"],
-        "provider": best["provider"],
-        "model_alias": best["model_alias"],
-        "answer": best["answer"],
-        "similarity": round(float(best_sim), 4),
+        "id": best["row"]["id"],
+        "provider": best["row"]["provider"],
+        "model_alias": best["row"]["model_alias"],
+        "answer": best["row"]["answer"],
+        "similarity": round(float(best["similarity"]), 4),
     }
+
+
+async def lookup_cache_async(
+    db: TomatoDB,
+    *,
+    team_id: str,
+    scope_hash: str,
+    query: str,
+    threshold: float,
+    now: float | None = None,
+) -> dict[str, Any] | None:
+    """Async wrapper so synchronous/pgvector cache queries stay off the event loop."""
+    return await asyncio.to_thread(
+        lookup_cache, db, team_id=team_id, scope_hash=scope_hash,
+        query=query, threshold=threshold, now=now,
+    )
 
 
 def store_cache(
@@ -244,25 +223,39 @@ def store_cache(
     ts = time.time() if now is None else now
     slot_hash = extract_slot_signature(query)
     vec = embed_text_384(query)
-    with db.tx() as conn:
-        conn.execute(
-            """
-            INSERT INTO semantic_cache
-                (id, team_id, scope_hash, slot_hash, provider, model_alias,
-                 answer, embedding_json, prompt_revision, expires_at, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            (
-                f"sc_{uuid.uuid4().hex[:12]}",
-                team_id,
-                scope_hash,
-                slot_hash,
-                provider,
-                model_alias,
-                answer,
-                json.dumps([round(float(x), 6) for x in vec.tolist()]),
-                prompt_revision,
-                ts + ttl_seconds,
-                str(ts),
-            ),
-        )
+    row = {
+        "id": f"sc_{uuid.uuid4().hex[:12]}",
+        "team_id": team_id,
+        "scope_hash": scope_hash,
+        "slot_hash": slot_hash,
+        "provider": provider,
+        "model_alias": model_alias,
+        "answer": answer,
+        "vector": vec.tolist(),
+        "prompt_revision": prompt_revision,
+        "expires_at": ts + ttl_seconds,
+        "created_at": str(ts),
+    }
+    store = select_store(db)
+    store.insert(row)
+
+
+async def store_cache_async(
+    db: TomatoDB,
+    *,
+    team_id: str,
+    scope_hash: str,
+    query: str,
+    provider: str,
+    model_alias: str,
+    answer: str,
+    ttl_seconds: int,
+    prompt_revision: int = 1,
+    now: float | None = None,
+) -> None:
+    """Async wrapper so cache writes never stall the event loop."""
+    await asyncio.to_thread(
+        store_cache, db, team_id=team_id, scope_hash=scope_hash, query=query,
+        provider=provider, model_alias=model_alias, answer=answer,
+        ttl_seconds=ttl_seconds, prompt_revision=prompt_revision, now=now,
+    )

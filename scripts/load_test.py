@@ -1,6 +1,15 @@
-"""G2: Async SSE load test driver (50 concurrent streams, real overlap, exact per-request overhead).
+"""G2: Async SSE load test driver (50 concurrent streams, real overlap, server-instrumented overhead).
 
-Outputs sanitized JSON metrics to artifacts/load/latest_simulator.json.
+The gateway records four monotonic checkpoints per simple stream:
+t0 accepted, t1 upstream dispatch, t2 first usable upstream content, t3 first downstream send.
+`overhead_ms = (t1 - t0) + (t3 - t2)` strips out observed upstream wait. `full_overhead_ms`
+is admission-to-last-send minus awaited upstream I/O. This driver reads those values from
+the sanitized admin trace API for the exact request IDs it created, and reports the
+client-observed latencies separately. Nothing is estimated from another percentile.
+
+Outputs:
+  artifacts/load/latest_simulator.json           summary
+  artifacts/load/latest_simulator_samples.json   raw per-request sanitized samples
 """
 from __future__ import annotations
 
@@ -8,7 +17,9 @@ import argparse
 import asyncio
 import json
 import math
+import os
 import platform
+import subprocess
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -24,6 +35,13 @@ def pct(vals: list[float], p: float) -> float | None:
     k = (len(s) - 1) * (p / 100.0)
     f, c = math.floor(k), math.ceil(k)
     return round(s[f] * (c - k) + s[c] * (k - f), 2) if f != c else round(s[int(k)], 2)
+
+
+def _commit_sha() -> str | None:
+    try:
+        return subprocess.check_output(["git", "rev-parse", "HEAD"], text=True, stderr=subprocess.DEVNULL).strip()
+    except Exception:
+        return None
 
 
 async def one_stream(
@@ -93,10 +111,47 @@ async def one_stream(
         }
 
 
-async def run_benchmark(base_url: str, total_requests: int, concurrency: int, sim_delay_ms: int) -> dict[str, Any]:
+async def _fetch_server_overheads(
+    client: httpx.AsyncClient, base: str, request_ids: set[str], password: str, timeout_s: float = 8.0
+) -> tuple[dict[str, dict[str, Any]], str | None]:
+    """Authenticate as admin and map request_id -> server trace timing fields."""
+    try:
+        login = await client.post(f"{base}/api/admin/auth/login", json={"password": password})
+        login.raise_for_status()
+        token = login.json()["token"]
+    except Exception as exc:
+        return {}, f"admin_login_failed:{type(exc).__name__}"
+    headers = {"Authorization": f"Bearer {token}"}
+    deadline = time.monotonic() + timeout_s
+    found: dict[str, dict[str, Any]] = {}
+    while time.monotonic() < deadline:
+        try:
+            r = await client.get(f"{base}/api/admin/traces?limit=2000", headers=headers, timeout=10.0)
+            r.raise_for_status()
+            for t in r.json().get("traces", []):
+                rid = t.get("request_id")
+                if rid in request_ids:
+                    found[rid] = {
+                        "overhead_ms": t.get("overhead_ms"),
+                        "full_overhead_ms": t.get("full_overhead_ms"),
+                        "total_latency_ms": t.get("total_latency_ms"),
+                        "first_content_ms": t.get("first_content_ms"),
+                    }
+        except Exception as exc:
+            return {}, f"trace_fetch_failed:{type(exc).__name__}"
+        if len(found) >= len(request_ids):
+            break
+        await asyncio.sleep(0.25)
+    return found, None if len(found) >= len(request_ids) else f"traces_missing:{len(request_ids) - len(found)}"
+
+
+async def run_benchmark(
+    base_url: str, total_requests: int, concurrency: int, sim_delay_ms: int, admin_password: str | None = None
+) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     base = base_url.rstrip("/")
-    async with httpx.AsyncClient(limits=httpx.Limits(max_connections=concurrency * 2, max_keepalive_connections=concurrency * 2)) as client:
-        # Mint isolated load-test team with generous RPM & budget
+    async with httpx.AsyncClient(
+        limits=httpx.Limits(max_connections=concurrency * 2, max_keepalive_connections=concurrency * 2)
+    ) as client:
         tr = await client.post(
             f"{base}/api/eval/team",
             json={"rpm": max(1000, total_requests * 2), "budget_inr": 5000},
@@ -104,9 +159,16 @@ async def run_benchmark(base_url: str, total_requests: int, concurrency: int, si
         tr.raise_for_status()
         api_key = tr.json()["api_key"]
 
-        # Warm-up (not counted)
-        for _ in range(min(5, concurrency)):
-            await one_stream(client, f"{base}/v1/chat/completions", api_key, asyncio.Semaphore(5), {"cur": 0, "peak": 0}, 5)
+        # Warm-up wave across workers (not counted) so cold-start noise is excluded.
+        warm_sem = asyncio.Semaphore(concurrency)
+        await asyncio.gather(
+            *[
+                one_stream(
+                    client, f"{base}/v1/chat/completions", api_key, warm_sem, {"cur": 0, "peak": 0}, 5
+                )
+                for _ in range(min(20, concurrency))
+            ]
+        )
 
         sem = asyncio.Semaphore(concurrency)
         active = {"cur": 0, "peak": 0}
@@ -119,19 +181,54 @@ async def run_benchmark(base_url: str, total_requests: int, concurrency: int, si
         )
         elapsed_s = time.monotonic() - t_start
 
-        # Compute gateway overhead directly from instrumented trace records if accessible
         ok_results = [r for r in results if r["ok"]]
         errors = [r for r in results if not r["ok"]]
         ttfts = [r["ttft_ms"] for r in ok_results if r["ttft_ms"] is not None]
         totals = [r["total_ms"] for r in ok_results]
-        # Approximate gateway first-content overhead: observed TTFT minus injected sim_delay_ms
-        # Exact server-side overhead_ms is also recorded inside each trace row in SQLite/Postgres.
-        est_overhead = [max(0.0, t - sim_delay_ms) for t in ttfts]
+
+        request_ids = {r["request_id"] for r in results if r.get("request_id")}
+        password = admin_password or os.getenv("ADMIN_BOOTSTRAP_PASSWORD", "tomato-admin-local")
+        server_map, server_err = await _fetch_server_overheads(client, base, request_ids, password)
+
+        first_overheads: list[float] = []
+        full_overheads: list[float] = []
+        samples: list[dict[str, Any]] = []
+        for r in results:
+            srv = server_map.get(r.get("request_id") or "", {})
+            oh = srv.get("overhead_ms")
+            foh = srv.get("full_overhead_ms")
+            if oh is not None:
+                first_overheads.append(float(oh))
+            if foh is not None:
+                full_overheads.append(float(foh))
+            samples.append(
+                {
+                    "request_id": r.get("request_id"),
+                    "ok": r["ok"],
+                    "error": r["error"],
+                    "client_ttft_ms": r["ttft_ms"],
+                    "client_total_ms": r["total_ms"],
+                    "server_overhead_ms": oh,
+                    "server_full_overhead_ms": foh,
+                }
+            )
+
+        p95_first = pct(first_overheads, 95)
+        p95_full = pct(full_overheads, 95)
+        if server_err:
+            verdict = "INCOMPLETE"
+        elif (p95_first or 9999) < 50.0 and (p95_full or 9999) < 50.0 and not errors:
+            verdict = "PASS"
+        else:
+            verdict = "MISS"
 
         report = {
             "timestamp_utc": datetime.now(timezone.utc).isoformat(),
+            "commit_sha": _commit_sha(),
             "base_url": base,
             "environment": platform.platform(),
+            "processor": platform.processor(),
+            "cpu_count": os.cpu_count(),
             "python_version": platform.python_version(),
             "upstream_mode": "simulator",
             "sim_delay_ms": sim_delay_ms,
@@ -147,12 +244,19 @@ async def run_benchmark(base_url: str, total_requests: int, concurrency: int, si
             "client_ttft_p99_ms": pct(ttfts, 99),
             "client_total_p50_ms": pct(totals, 50),
             "client_total_p95_ms": pct(totals, 95),
-            "first_content_overhead_p50_ms": pct(est_overhead, 50),
-            "first_content_overhead_p95_ms": pct(est_overhead, 95),
-            "first_content_overhead_p99_ms": pct(est_overhead, 99),
-            "verdict": "PASS" if (pct(est_overhead, 95) or 9999) < 50.0 and len(errors) == 0 else "MISS",
+            "server_trace_samples": len(first_overheads),
+            "server_trace_error": server_err,
+            "first_content_overhead_p50_ms": pct(first_overheads, 50),
+            "first_content_overhead_p95_ms": p95_first,
+            "first_content_overhead_p99_ms": pct(first_overheads, 99),
+            "full_stream_overhead_p50_ms": pct(full_overheads, 50),
+            "full_stream_overhead_p95_ms": p95_full,
+            "full_stream_overhead_p99_ms": pct(full_overheads, 99),
+            "percentile_method": "linear interpolation between closest ranks (numpy default)",
+            "threshold_ms": 50.0,
+            "verdict": verdict,
         }
-        return report
+        return report, samples
 
 
 def main() -> None:
@@ -161,13 +265,20 @@ def main() -> None:
     p.add_argument("--requests", type=int, default=500)
     p.add_argument("--concurrency", type=int, default=50)
     p.add_argument("--sim-delay-ms", type=int, default=80)
+    p.add_argument("--admin-password", default=None)
     p.add_argument("--out", default="artifacts/load/latest_simulator.json")
+    p.add_argument("--samples-out", default="artifacts/load/latest_simulator_samples.json")
     args = p.parse_args()
 
-    report = asyncio.run(run_benchmark(args.base_url, args.requests, args.concurrency, args.sim_delay_ms))
+    report, samples = asyncio.run(
+        run_benchmark(args.base_url, args.requests, args.concurrency, args.sim_delay_ms, args.admin_password)
+    )
     out_path = Path(args.out)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
+    samples_path = Path(args.samples_out)
+    samples_path.parent.mkdir(parents=True, exist_ok=True)
+    samples_path.write_text(json.dumps(samples, indent=2), encoding="utf-8")
     print(json.dumps(report, indent=2))
 
 

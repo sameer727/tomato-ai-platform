@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 392 404" width="392" height="404" role="img">
+
+  <defs>
+    <radialGradient id="tomato-cache-body" cx="36%" cy="28%" r="78%">
+      <stop offset="0%" stop-color="#FF7A6E"/>
+      <stop offset="55%" stop-color="#FF4438"/>
+      <stop offset="100%" stop-color="#E93228"/>
+    </radialGradient>
+    <linearGradient id="tomato-cache-leaf" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#9BE06A"/>
+      <stop offset="100%" stop-color="#328A42"/>
+    </linearGradient>
+    <radialGradient id="tomato-cache-shine" cx="30%" cy="24%" r="42%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.65"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="tomato-cache-shadow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#0B2D42" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#0B2D42" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="tomato-cache-cube" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#DFF3FF"/>
+      <stop offset="100%" stop-color="#7FD3FF"/>
+    </linearGradient>
+  </defs>
+
+
+  <ellipse cx="196" cy="392" rx="118" ry="20" fill="url(#tomato-cache-shadow)"/>
+  <path d="M196 92 C264 92 312 140 312 208 C312 284 264 336 196 336 C128 336 80 284 80 208 C80 140 128 92 196 92 Z"
+        fill="url(#tomato-cache-body)" stroke="#E93228" stroke-width="2.5"/>
+  <ellipse cx="150" cy="152" rx="52" ry="40" fill="url(#tomato-cache-shine)"/>
+  <g>
+    <rect x="150" y="320" width="26" height="34" rx="13" fill="#E93228"/>
+    <rect x="216" y="320" width="26" height="34" rx="13" fill="#E93228"/>
+    <g>
+      <path d="M138 348 h52 a10 10 0 0 1 10 10 v8 a8 8 0 0 1 -8 8 h-56 a8 8 0 0 1 -8 -8 v-6 a12 12 0 0 1 10 -12 z" fill="#FFFFFF" stroke="#C9CED6" stroke-width="2"/>
+      <path d="M148 356 h30" stroke="#FF4438" stroke-width="4" stroke-linecap="round"/>
+    </g>
+    <g>
+      <path d="M204 348 h52 a10 10 0 0 1 10 10 v8 a8 8 0 0 1 -8 8 h-56 a8 8 0 0 1 -8 -8 v-6 a12 12 0 0 1 10 -12 z" fill="#FFFFFF" stroke="#C9CED6" stroke-width="2"/>
+      <path d="M214 356 h30" stroke="#FF4438" stroke-width="4" stroke-linecap="round"/>
+    </g>
+  </g><g><path d="M96 226 C64 236 54 262 66 278" stroke="#E93228" stroke-width="20" stroke-linecap="round" fill="none"/><path d="M296 226 C328 236 338 262 326 278" stroke="#E93228" stroke-width="20" stroke-linecap="round" fill="none"/><circle cx="66" cy="282" r="15" fill="#E93228"/><circle cx="326" cy="282" r="15" fill="#E93228"/></g>
+  <g fill="url(#tomato-cache-leaf)" stroke="#328A42" stroke-width="2" stroke-linejoin="round">
+    <path d="M150 96 C132 58 150 36 176 52 C186 60 190 76 186 92 Z"/>
+    <path d="M196 84 C200 44 226 34 236 56 C244 74 232 90 216 98 Z"/>
+    <path d="M112 84 C104 52 126 34 146 50 C158 60 160 78 154 94 Z"/>
+  </g>
+  <path d="M186 96 C170 104 148 104 132 96" fill="none" stroke="#328A42" stroke-width="3" stroke-linecap="round" opacity="0.7"/><g>
+    <g>
+      <ellipse cx="160" cy="150" rx="17" ry="19" fill="#FFFFFF"/>
+      <ellipse cx="232" cy="150" rx="17" ry="19" fill="#FFFFFF"/>
+      <circle cx="164" cy="153" r="8.5" fill="#101418"/>
+      <circle cx="236" cy="153" r="8.5" fill="#101418"/>
+      <circle cx="167" cy="149" r="3" fill="#FFFFFF"/>
+      <circle cx="239" cy="149" r="3" fill="#FFFFFF"/>
+    </g><path d="M146 124 Q160 116 176 122" stroke="#171717" stroke-width="4" fill="none" stroke-linecap="round"/><path d="M216 122 Q232 116 246 124" stroke="#171717" stroke-width="4" fill="none" stroke-linecap="round"/><ellipse cx="136" cy="176" rx="13" ry="8" fill="#E93228" opacity="0.32"/><ellipse cx="256" cy="176" rx="13" ry="8" fill="#E93228" opacity="0.32"/><path d="M176 186 Q196 204 216 186" fill="none" stroke="#171717" stroke-width="5.5" stroke-linecap="round"/></g>
+  <g fill="#FFD953">
+    <path d="M84 76 l4 10 10 4 -10 4 -4 10 -4 -10 -10 -4 10 -4 z"/>
+    <path d="M330 128 l3 8 8 3 -8 3 -3 8 -3 -8 -8 -3 8 -3 z"/>
+    <path d="M300 66 l2.5 6 6 2.5 -6 2.5 -2.5 6 -2.5 -6 -6 -2.5 6 -2.5 z" opacity="0.9"/>
+  </g>
+  <g fill="#FFFFFF" opacity="0.55">
+    <circle cx="60" cy="180" r="3.5"/><circle cx="340" cy="210" r="3"/><circle cx="250" cy="52" r="3"/>
+  </g>
+  <g transform="translate(196 250) scale(0.8)" class="cube">
+    <rect x="-30" y="-26" width="60" height="56" rx="12" fill="url(#tomato-cache-cube)" stroke="#FFFFFF" stroke-width="2" opacity="0.96"/>
+    <circle cx="-10" cy="-6" r="5" fill="#2B7FB8"/>
+    <circle cx="12" cy="-12" r="4" fill="#2B7FB8"/>
+    <circle cx="8" cy="10" r="5" fill="#2B7FB8"/>
+    <path d="M-6 -5 L9 -10 M-8 0 L5 9 M11 -8 L9 6" stroke="#2B7FB8" stroke-width="2" stroke-linecap="round" opacity="0.75"/>
+  </g>
+</svg>
