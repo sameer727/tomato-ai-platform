@@ -1,6 +1,6 @@
 {
   "base": "http://127.0.0.1:8080",
-  "generatedAt": "2026-12-23T14:59:17.214Z",
+  "generatedAt": "2026-12-23T16:41:10.437Z",
   "pages": [
     {
       "id": "overview",
@@ -499,7 +499,7 @@
       "displayWidth": 310,
       "displayHeight": 267,
       "playback": "playing",
-      "sha256": "bdb0ac60bb3f0ecb0e38ccd683374e9ab403a6a548b033d19e04bd4782af8f61",
+      "sha256": "0d345433e01abf7acecfed29eed02ae6d587f31ed5007188ad4964cf68e96df3",
       "ok": true
     },
     {
@@ -510,7 +510,7 @@
       "displayWidth": 340,
       "displayHeight": 293,
       "playback": "playing",
-      "sha256": "bdb0ac60bb3f0ecb0e38ccd683374e9ab403a6a548b033d19e04bd4782af8f61",
+      "sha256": "0d345433e01abf7acecfed29eed02ae6d587f31ed5007188ad4964cf68e96df3",
       "ok": true
     },
     {
@@ -521,7 +521,7 @@
       "displayWidth": 460,
       "displayHeight": 397,
       "playback": "playing",
-      "sha256": "bdb0ac60bb3f0ecb0e38ccd683374e9ab403a6a548b033d19e04bd4782af8f61",
+      "sha256": "0d345433e01abf7acecfed29eed02ae6d587f31ed5007188ad4964cf68e96df3",
       "ok": true
     },
     {
@@ -532,7 +532,7 @@
       "displayWidth": 396,
       "displayHeight": 342,
       "playback": "playing",
-      "sha256": "bdb0ac60bb3f0ecb0e38ccd683374e9ab403a6a548b033d19e04bd4782af8f61",
+      "sha256": "0d345433e01abf7acecfed29eed02ae6d587f31ed5007188ad4964cf68e96df3",
       "ok": true
     },
     {
@@ -543,7 +543,7 @@
       "displayWidth": 520,
       "displayHeight": 449,
       "playback": "playing",
-      "sha256": "bdb0ac60bb3f0ecb0e38ccd683374e9ab403a6a548b033d19e04bd4782af8f61",
+      "sha256": "0d345433e01abf7acecfed29eed02ae6d587f31ed5007188ad4964cf68e96df3",
       "ok": true
     },
     {
@@ -554,7 +554,7 @@
       "displayWidth": 520,
       "displayHeight": 449,
       "playback": "playing",
-      "sha256": "bdb0ac60bb3f0ecb0e38ccd683374e9ab403a6a548b033d19e04bd4782af8f61",
+      "sha256": "0d345433e01abf7acecfed29eed02ae6d587f31ed5007188ad4964cf68e96df3",
       "ok": true
     }
   ],
@@ -1319,87 +1319,87 @@
   "webpFrames": {
     "gateway": {
       "frames": 120,
-      "bytes": 3809908,
+      "bytes": 4744982,
       "animated": true
     },
     "login": {
       "frames": 120,
-      "bytes": 3479690,
+      "bytes": 4880856,
       "animated": true
     },
     "privacy": {
       "frames": 100,
-      "bytes": 1726692,
+      "bytes": 2354302,
       "animated": true
     },
     "playground": {
       "frames": 100,
-      "bytes": 1513396,
+      "bytes": 2153354,
       "animated": true
     },
     "refund": {
       "frames": 100,
-      "bytes": 1614806,
+      "bytes": 1984394,
       "animated": true
     },
     "idle": {
       "frames": 80,
-      "bytes": 809434,
+      "bytes": 1057754,
       "animated": true
     },
     "thinking": {
       "frames": 100,
-      "bytes": 1503532,
+      "bytes": 2140420,
       "animated": true
     },
     "success": {
       "frames": 100,
-      "bytes": 1580656,
+      "bytes": 2270770,
       "animated": true
     },
     "error": {
       "frames": 100,
-      "bytes": 1454746,
+      "bytes": 2148970,
       "animated": true
     },
     "budget": {
       "frames": 80,
-      "bytes": 859026,
+      "bytes": 1172068,
       "animated": true
     },
     "cache": {
       "frames": 80,
-      "bytes": 869478,
+      "bytes": 1204390,
       "animated": true
     },
     "routing": {
       "frames": 80,
-      "bytes": 849702,
+      "bytes": 1152714,
       "animated": true
     },
     "guardrails": {
       "frames": 80,
-      "bytes": 871682,
+      "bytes": 1178090,
       "animated": true
     },
     "prompts": {
       "frames": 80,
-      "bytes": 884060,
+      "bytes": 1217364,
       "animated": true
     },
     "evals": {
       "frames": 80,
-      "bytes": 880460,
+      "bytes": 1210924,
       "animated": true
     },
     "traces": {
       "frames": 80,
-      "bytes": 888502,
+      "bytes": 1210188,
       "animated": true
     },
     "teams": {
       "frames": 80,
-      "bytes": 888402,
+      "bytes": 1210026,
       "animated": true
     }
   },

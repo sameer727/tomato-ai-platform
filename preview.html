@@ -2,7 +2,7 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Tomato AI • Animation gallery</title>
+<title>Tomato AI • Felt animation gallery</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#faf9f5;color:#151822;font:16px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif}
 header,main,footer{width:min(1250px,93%);margin:auto}header,footer,.controls,.brand{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}header{padding:24px 0}
@@ -10,7 +10,7 @@ header,main,footer{width:min(1250px,93%);margin:auto}header,footer,.controls,.br
 .mark:before,.mark:after{content:"";position:absolute;width:15px;height:9px;background:#49802d;top:-3px;left:4px;border-radius:85% 0;transform:rotate(58deg)}
 .mark:after{left:14px;transform:rotate(-22deg)}
 main{display:grid;grid-template-columns:1.55fr 1fr;align-items:stretch;gap:22px}
-#canvas{border-radius:28px;min-width:0;position:relative;display:flex;align-items:center;justify-content:center;background:#52c4fe;padding:50px 0 55px;isolation:isolate}
+#canvas{border-radius:28px;min-width:0;position:relative;display:flex;align-items:center;justify-content:center;background:#090907;padding:50px 0 55px;isolation:isolate}
 #actor{display:block;width:100%;max-height:72vh;aspect-ratio:816/704;object-fit:contain}
 .meta{position:absolute;top:22px;left:24px;right:24px;display:flex;align-items:center;justify-content:space-between;gap:10px;font:700 12px ui-monospace,monospace;letter-spacing:1px;text-transform:uppercase}
 #message{position:absolute;bottom:5%;padding:7px 15px;font-size:15px;font-weight:600;background:#ffffffb8;border-radius:16px;max-width:93%;text-align:center}
@@ -34,26 +34,26 @@ button i{display:inline-block;border-radius:50%;width:12px;height:12px;flex-shri
 </section>
 <aside>
 <h1 id="title">Gateway</h1>
-<p>Choose an action to preview its loop. Use the arrow keys to browse all 17.</p>
+<p>Preview the 17 felt animations. Use the arrow keys to browse all 17.</p>
 <div id="actions"></div>
 </aside>
 </main>
-<footer><span>Tomato AI &nbsp; / &nbsp; Motion gallery</span><span>Transparent WebP &nbsp; · &nbsp; 4 seconds per loop</span></footer>
+<footer><span>Tomato AI &nbsp; / &nbsp; Felt collection</span><span>Transparent WebP &nbsp; · &nbsp; 4 seconds per loop</span></footer>
 <script>
 const actions=[
- ['gateway','Gateway','52c4fe','Marching and catching the gateway cube'],
- ['login','Welcome','ffdf69','A wave and a little jump'],
- ['privacy','Password focus','c5b9fb','Both gloves cover the eyes'],
- ['playground','Playground','91e4f4','Juggling while the prompt is empty'],
- ['refund','Refund agent','ffbbb1','Taking a call on the headset'],
- ['idle','Waiting','cae4fd','Looking around for the next step'],
+ ['gateway','Gateway','090907','Sitting, waving and kicking both feet'],
+ ['login','Welcome','efd17d','Waving a welcome'],
+ ['privacy','Password focus','c5b9fb','Covering both eyes with felt paws'],
+ ['playground','Playground','bbdfe2','Juggling while the prompt is empty'],
+ ['refund','Refund agent','fabdad','Taking a call on the headset'],
+ ['idle','Waiting','cae4fd','Looking around with one hand on its head'],
  ['thinking','Thinking','b2efcf','Working through a request'],
- ['success','Success','ffdf67','Two jumps and confetti'],
+ ['success','Success','ffdf67','Bouncing with confetti'],
  ['error','Error','ffccbb','A puzzled shrug'],
  ['budget','Budgets','b3d9ff','Balancing a spinning rupee coin'],
  ['cache','Cache','ffd1b6','Stacking the cache layers'],
- ['routing','Routing','cde97f','Following the route arrow'],
- ['guardrails','Guardrails','adb4ff','Showing the safety shield'],
+ ['routing','Routing','dce4b7','Following the route arrow'],
+ ['guardrails','Guardrails','bbcaec','Showing the safety shield'],
  ['prompts','Prompts','ffe287','Reviewing the prompt sheet'],
  ['evals','Evaluations','f9bddc','Comparing the chart bars'],
  ['traces','Traces','b3e8df','Following connected events'],
@@ -80,6 +80,7 @@ function show(i){
  const stop=paused||reduced.matches||document.hidden
  el('actor').src='apps/admin/public/tomato-motion/'+key+(stop?'-still':'')+'.webp'
  el('canvas').style.backgroundColor='#'+color
+ document.querySelector('.meta').style.color=index===0?'#fff':'#151822'
  el('counter').textContent=String(index+1).padStart(2,'0')+' / 17'
  el('state').textContent=reduced.matches?'Reduced motion':stop?'Paused':'Playing'
  el('title').textContent=title
