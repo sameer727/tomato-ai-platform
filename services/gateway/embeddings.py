@@ -114,7 +114,7 @@ class EmbeddingService:
 
     @property
     def backend_id(self) -> str:
-        return f"{self._backend}:{_PINNED_MODEL}" if self._model is not None else self._backend
+        return self._backend
 
     @property
     def real_model_loaded(self) -> bool:

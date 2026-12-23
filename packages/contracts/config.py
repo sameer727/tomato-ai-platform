@@ -207,6 +207,38 @@ class Settings(BaseModel):
             "disclosure": self.provider_disclosure(),
         }
 
+    def validate_startup(self) -> list[str]:
+        """Validate configuration at gateway startup.
+
+        In ``PROVIDER_MODE=live``, missing credentials or catalog entries raise
+        ``RuntimeError`` rather than silently downgrading to the simulator.
+        Returns a list of non-fatal warning strings (never containing secrets).
+        """
+        warnings: list[str] = []
+        if self.provider_mode == "live":
+            readiness = self.live_readiness()
+            if not readiness["live_ready"]:
+                missing = ", ".join(readiness["missing_credentials"])
+                raise RuntimeError(
+                    f"PROVIDER_MODE=live startup rejected: missing or incomplete live configuration ({missing}). "
+                    "Never silently falling back to simulator mode."
+                )
+            if len(readiness["configured_providers"]) < 2:
+                raise RuntimeError(
+                    "PROVIDER_MODE=live requires at least two configured providers for failover."
+                )
+            disc = readiness["disclosure"]
+            if disc.get("shared_upstream_account"):
+                warnings.append(
+                    "shared_upstream_account=true: adapters share host/key/account label and do NOT provide "
+                    "independent provider redundancy."
+                )
+        if self.app_env == "production" and self.tomato_eval_hooks:
+            warnings.append(
+                "TOMATO_EVAL_HOOKS=true in production; disable after controlled grading window completes."
+            )
+        return warnings
+
 
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:

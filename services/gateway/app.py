@@ -301,6 +301,10 @@ def create_gateway_app() -> FastAPI:
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
         settings = get_settings()
+        for _w in settings.validate_startup():
+            import logging
+
+            logging.getLogger("tomato.gateway").warning(_w)
         _breaker.failure_threshold = settings.breaker_failure_threshold
         _breaker.window_seconds = settings.breaker_window_seconds
         _breaker.open_seconds = settings.breaker_open_seconds

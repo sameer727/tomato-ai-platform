@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import hmac
 import json
 import math
 import uuid
@@ -121,6 +122,21 @@ def create_control_app() -> FastAPI:
         period = current_period()
 
         with db.tx() as conn:
+            eval_spent_row = conn.execute(
+                """
+                SELECT COALESCE(SUM(l.cost_inr), 0.0) AS total_spent
+                FROM usage_ledger l
+                JOIN teams t ON t.id = l.team_id
+                WHERE t.is_eval_team = 1 AND l.charge_status = 'settled' AND l.injected = 0
+                """
+            ).fetchone()
+            if eval_spent_row and float(eval_spent_row["total_spent"] or 0.0) >= float(settings.eval_global_budget_inr):
+                return TomatoError(
+                    429,
+                    "budget_exceeded",
+                    "Global evaluation spend cap has been reached.",
+                    error_type="rate_limit_error",
+                ).to_response()
             conn.execute(
                 """
                 INSERT INTO teams
@@ -175,7 +191,7 @@ def create_control_app() -> FastAPI:
         settings = get_settings()
         body = await request.json()
         password = str(body.get("password", ""))
-        if password != settings.admin_bootstrap_password:
+        if not hmac.compare_digest(password.encode("utf-8"), settings.admin_bootstrap_password.encode("utf-8")):
             raise TomatoError(401, "access_denied", "Invalid admin credentials.", error_type="authentication_error")
         token = create_session_token("admin", "owner", settings.admin_session_secret)
         return {"token": token, "actor": "admin", "role": "owner", "provider_mode": settings.provider_mode}

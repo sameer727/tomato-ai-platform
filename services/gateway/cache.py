@@ -14,10 +14,22 @@ from packages.storage.db import TomatoDB
 from packages.storage.vector_store import PostgresVectorStore, select_store
 from services.gateway.embeddings import get_embedder
 
-_NEGATION_WORDS = frozenset({"not", "no", "never", "without", "undelivered", "unpaid", "non", "cant", "cannot"})
+_NEGATION_WORDS = frozenset({
+    "not", "no", "never", "without", "undelivered", "unpaid", "non",
+    "cant", "cannot", "dont", "doesnt", "didnt", "isnt", "arent", "wont", "shouldnt", "wouldnt",
+})
+_STATE_WORDS = frozenset({
+    "delivered", "undelivered", "paid", "unpaid", "refunded", "cancelled", "canceled",
+    "approved", "rejected", "denied", "eligible", "ineligible", "pending", "failed",
+    "succeeded", "open", "closed", "cancel", "keep",
+})
+_CURRENCY_WORDS = frozenset({"inr", "rs", "rupee", "rupees", "usd", "dollar", "dollars", "eur", "gbp"})
 _INTENT_WORDS = frozenset({"when", "where", "how", "can", "why", "who", "what"})
-_ORDER_ID_RE = re.compile(r"\bTM-\d{3,}\b", re.IGNORECASE)
+_COMMON_NON_NAMES = frozenset({"i", "ok", "faq", "upi", "otp", "pan", "gst", "inr", "usd", "rs", "cod", "ai", "api", "sku", "id"})
+_ORDER_ID_RE = re.compile(r"\b(?:TM|ORD|INV|TXN)-\d{3,}\b", re.IGNORECASE)
 _NUMBER_RE = re.compile(r"\b\d+(?:\.\d+)?\b")
+_POSSESSIVE_RE = re.compile(r"\b([A-Za-z][A-Za-z]+)'s\b")
+_CURRENCY_SYM_RE = re.compile(r"[₹$€£]")
 
 
 def embed_text_384(text: str) -> np.ndarray:
@@ -38,13 +50,26 @@ def cosine_similarity(a: np.ndarray, b: np.ndarray) -> float:
 
 
 def extract_slot_signature(text: str) -> str:
-    """Protect meaning: numbers, states, negation/polarity buckets and question intent."""
+    """Protect meaning: numbers, currency, names/entities, states, negation/polarity and intent."""
     low = text.lower()
-    tokens = re.findall(r"[a-z0-9]+", low)
+    # Normalize apostrophes so "don't" -> "dont" and "Rahul's" stays detectable.
+    norm_ap = text.replace("\u2019", "'")
+    low_no_ap = norm_ap.lower().replace("'", "")
+    tokens = re.findall(r"[a-z0-9]+", low_no_ap)
     numbers = sorted(_NUMBER_RE.findall(low))
+    currencies = sorted(set(_CURRENCY_SYM_RE.findall(text)) | {t for t in tokens if t in _CURRENCY_WORDS})
     negations = sorted(t for t in tokens if t in _NEGATION_WORDS)
-    state_flags = sorted(t for t in tokens if t in {"delivered", "undelivered", "paid", "unpaid", "refunded", "cancelled"})
+    state_flags = sorted(t for t in tokens if t in _STATE_WORDS)
     intents = sorted(t for t in tokens[:3] if t in _INTENT_WORDS)
+    # Protect proper nouns / customer names (possessives and mid-sentence capitalized tokens)
+    possessives = {m.group(1).lower() for m in _POSSESSIVE_RE.finditer(norm_ap)}
+    raw_words = re.findall(r"[A-Za-z]+(?:'[A-Za-z]+)?", norm_ap)
+    mid_caps = {
+        w.split("'")[0].lower()
+        for idx, w in enumerate(raw_words)
+        if idx > 0 and w[0].isupper() and w.split("'")[0].lower() not in _COMMON_NON_NAMES
+    }
+    entities = sorted(possessives | mid_caps)
     if "how long" in low or "when" in low:
         intent_bucket = "timing"
     elif "can i" in low or "eligible" in low:
@@ -53,8 +78,10 @@ def extract_slot_signature(text: str) -> str:
         intent_bucket = "general"
     sig = {
         "numbers": numbers,
+        "currencies": currencies,
         "negations": negations,
         "state": state_flags,
+        "entities": entities,
         "intent": intent_bucket,
         "q_words": intents,
     }

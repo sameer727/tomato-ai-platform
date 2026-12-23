@@ -49,12 +49,22 @@ def create_edge_app() -> FastAPI:
             error_type="server_error",
         ).to_response()
 
+    import os
+
+    raw_origins = os.getenv("CORS_ALLOW_ORIGINS", "").strip()
+    if raw_origins:
+        allow_origins = [o.strip() for o in raw_origins.split(",") if o.strip()]
+    elif get_settings().app_env == "production":
+        allow_origins = [get_settings().public_base_url.rstrip("/")]
+    else:
+        allow_origins = ["http://localhost:8080", "http://127.0.0.1:8080", "http://localhost:5173", "http://127.0.0.1:5173"]
+
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=["*"],
+        allow_origins=allow_origins,
         allow_credentials=False,
-        allow_methods=["*"],
-        allow_headers=["*"],
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+        allow_headers=["Authorization", "Content-Type", "X-Admin-Session", "X-Tomato-Chaos", "X-Tomato-Route", "X-Tomato-Session-Id", "X-Tomato-Eval-Run-Id", "X-Tomato-Strict-Model", "X-Tomato-Shadow"],
         expose_headers=["X-Request-Id", "X-Tomato-Provider", "X-Tomato-Cache", "X-Tomato-Fallback"],
     )
 

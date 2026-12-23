@@ -173,9 +173,24 @@ def sanitize_messages(messages: list[dict[str, Any]]) -> tuple[list[dict[str, An
             for tc in tool_calls:
                 ntc = dict(tc)
                 fn = tc.get("function")
-                if isinstance(fn, dict) and isinstance(fn.get("arguments"), str):
+                if isinstance(fn, dict):
                     nfn = dict(fn)
-                    nfn["arguments"], counts = redact_text(fn["arguments"], repl_map, counts)
+                    args_val = fn.get("arguments")
+                    if isinstance(args_val, str):
+                        nfn["arguments"], counts = redact_text(args_val, repl_map, counts)
+                    elif isinstance(args_val, (dict, list)):
+                        def _walk_args(v: Any) -> Any:
+                            nonlocal counts
+                            if isinstance(v, str):
+                                out, counts = redact_text(v, repl_map, counts)
+                                return out
+                            if isinstance(v, dict):
+                                return {k: _walk_args(val) for k, val in v.items()}
+                            if isinstance(v, list):
+                                return [_walk_args(val) for val in v]
+                            return v
+
+                        nfn["arguments"] = _walk_args(args_val)
                     ntc["function"] = nfn
                 new_tcs.append(ntc)
             new_msg["tool_calls"] = new_tcs
