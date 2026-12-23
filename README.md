@@ -197,4 +197,6 @@ Saved in [simulator_refund_demo.json](artifacts/live/simulator_refund_demo.json)
 - [Operations runbook](docs/operations.md)
 - [Animated walkthrough video](artifacts/ui/motion/walkthrough.mp4)
 - [Screenshots & motion report](artifacts/ui/verify.json)
-- [Load evidence](artifacts/load/latest_simulator.json)
+- [Load evidence](artifacts/load/latest_simulator.json) and `artifacts/load/latest_post_change/`
+- [Additional evidence: MiniLM cache, shadow, MCP, A/B, Hindi PII](artifacts/evidence/)
+- CI also includes `postgres-redis-integration` (PostgreSQL/pgvector + Redis) in `.github/workflows/ci.yml`

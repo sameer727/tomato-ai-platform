@@ -1,0 +1,40 @@
+{
+  "embedding": {
+    "requested": "minilm",
+    "backend": "sentence-transformers/all-MiniLM-L6-v2",
+    "model": "sentence-transformers/all-MiniLM-L6-v2",
+    "dim": 384,
+    "init_ms": 1087.41,
+    "degraded_reason": null
+  },
+  "seed": [
+    200,
+    "miss",
+    "req_164dd057e23245d8",
+    "Standard refunds are credited back to the original payment method within 5 to 7 business days."
+  ],
+  "paraphrase": [
+    200,
+    "hit",
+    "req_d6f72ab3ea564695",
+    "Standard refunds are credited back to the original payment method within 5 to 7 business days."
+  ],
+  "slot_7days": [
+    200,
+    "miss",
+    "req_02d039146da64837",
+    "The refund window for eligible cancelled orders is 7 days from cancellation."
+  ],
+  "slot_30days": [
+    200,
+    "miss",
+    "req_1abeeb0d27d044f3",
+    "No, the standard refund window is 7 days, not 30 days."
+  ],
+  "team2_same_question": [
+    200,
+    "miss",
+    "req_66439be9a67c4e8e",
+    "Standard refunds are credited back to the original payment method within 5 to 7 business days."
+  ]
+}

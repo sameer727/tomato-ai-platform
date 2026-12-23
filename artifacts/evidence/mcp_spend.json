@@ -1,0 +1,81 @@
+{
+  "date": "2026-12-23",
+  "timezone": "Asia/Kolkata",
+  "utc_range": {
+    "start": "2026-12-22T18:30:00+00:00",
+    "end": "2026-12-23T18:30:00+00:00"
+  },
+  "currency": "INR",
+  "teams": [
+    {
+      "team_id": "eval_26ac486391",
+      "team_name": "Eval-eval_26ac486391",
+      "spend_inr": 7.16352,
+      "total_tokens": 17680,
+      "billable_attempts": 520
+    },
+    {
+      "team_id": "eval_3b75689ef6",
+      "team_name": "Eval-eval_3b75689ef6",
+      "spend_inr": 7.16352,
+      "total_tokens": 17680,
+      "billable_attempts": 520
+    },
+    {
+      "team_id": "eval_8ff7875072",
+      "team_name": "Eval-eval_8ff7875072",
+      "spend_inr": 7.16352,
+      "total_tokens": 17680,
+      "billable_attempts": 520
+    },
+    {
+      "team_id": "eval_a801b4d1f5",
+      "team_name": "Eval-eval_a801b4d1f5",
+      "spend_inr": 7.16352,
+      "total_tokens": 17680,
+      "billable_attempts": 520
+    },
+    {
+      "team_id": "eval_a2588a0c05",
+      "team_name": "Eval-eval_a2588a0c05",
+      "spend_inr": 6.969732,
+      "total_tokens": 17173,
+      "billable_attempts": 505
+    },
+    {
+      "team_id": "eval_5be79406e2",
+      "team_name": "Eval-eval_5be79406e2",
+      "spend_inr": 6.961164,
+      "total_tokens": 17171,
+      "billable_attempts": 505
+    },
+    {
+      "team_id": "eval_7c0dc745d1",
+      "team_name": "Eval-eval_7c0dc745d1",
+      "spend_inr": 6.95688,
+      "total_tokens": 17170,
+      "billable_attempts": 505
+    },
+    {
+      "team_id": "eval_85e31003db",
+      "team_name": "Eval-eval_85e31003db",
+      "spend_inr": 6.95688,
+      "total_tokens": 17170,
+      "billable_attempts": 505
+    },
+    {
+      "team_id": "eval_35e1d578ef",
+      "team_name": "Eval-eval_35e1d578ef",
+      "spend_inr": 6.943104,
+      "total_tokens": 17136,
+      "billable_attempts": 504
+    },
+    {
+      "team_id": "eval_e5954edbd5",
+      "team_name": "Eval-eval_e5954edbd5",
+      "spend_inr": 6.860448,
+      "total_tokens": 16932,
+      "billable_attempts": 498
+    }
+  ]
+}

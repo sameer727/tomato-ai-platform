@@ -1,0 +1,76 @@
+{
+  "comparisons": [
+    {
+      "id": "shd_df7882a79728",
+      "request_id": "req_efe84a8f754a466e",
+      "team_id": "eval_cce0734897",
+      "primary_provider": "openai",
+      "shadow_provider": "anthropic",
+      "primary_latency_ms": 7.271800001035444,
+      "shadow_latency_ms": 6.950200000574114,
+      "primary_cost_inr": 0.014112,
+      "shadow_cost_inr": 0.01848,
+      "exact_agreement": 0,
+      "shadow_failed": 0,
+      "created_at": "2026-12-23T18:00:30.301677+00:00"
+    },
+    {
+      "id": "shd_0978d26ccea0",
+      "request_id": "req_74e5b150bb7f45b0",
+      "team_id": "eval_cce0734897",
+      "primary_provider": "openai",
+      "shadow_provider": "anthropic",
+      "primary_latency_ms": 7.672399999137269,
+      "shadow_latency_ms": 9.110599999985425,
+      "primary_cost_inr": 0.014280000000000001,
+      "shadow_cost_inr": 0.01869,
+      "exact_agreement": 0,
+      "shadow_failed": 0,
+      "created_at": "2026-12-23T18:00:30.286618+00:00"
+    },
+    {
+      "id": "shd_6cd33e0d711c",
+      "request_id": "req_6f0680bb09fa40ca",
+      "team_id": "eval_cce0734897",
+      "primary_provider": "openai",
+      "shadow_provider": "anthropic",
+      "primary_latency_ms": 6.09959999928833,
+      "shadow_latency_ms": 6.148699998448137,
+      "primary_cost_inr": 0.014112,
+      "shadow_cost_inr": 0.01848,
+      "exact_agreement": 0,
+      "shadow_failed": 0,
+      "created_at": "2026-12-23T18:00:30.268771+00:00"
+    },
+    {
+      "id": "shd_bfa924e6117c",
+      "request_id": "req_d0544dd9875c48d2",
+      "team_id": "eval_cce0734897",
+      "primary_provider": "openai",
+      "shadow_provider": "anthropic",
+      "primary_latency_ms": 9.18920000185608,
+      "shadow_latency_ms": 9.381699997902615,
+      "primary_cost_inr": 0.013776,
+      "shadow_cost_inr": 0.01806,
+      "exact_agreement": 0,
+      "shadow_failed": 0,
+      "created_at": "2026-12-23T18:00:30.255695+00:00"
+    },
+    {
+      "id": "shd_027b2412dd9b",
+      "request_id": "req_7ec39ddb6a074fb8",
+      "team_id": "eval_cce0734897",
+      "primary_provider": "openai",
+      "shadow_provider": "anthropic",
+      "primary_latency_ms": 309.2257999996946,
+      "shadow_latency_ms": 6.766799997421913,
+      "primary_cost_inr": 0.017976,
+      "shadow_cost_inr": 0.02247,
+      "exact_agreement": 1,
+      "shadow_failed": 0,
+      "created_at": "2026-12-23T18:00:30.236358+00:00"
+    }
+  ],
+  "sample_count": 5,
+  "agreement_rate": 0.2
+}

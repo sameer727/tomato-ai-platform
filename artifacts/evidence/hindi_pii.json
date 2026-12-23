@@ -1,0 +1,27 @@
+{
+  "samples": [
+    {
+      "input": "मेरा फोन नंबर ९८७६५ ४३२१० है और ईमेल buyer+demo@example.test है",
+      "sanitized": "मेरा फोन नंबर [PHONE_1] है और ईमेल [EMAIL_1] है",
+      "counts": {
+        "PHONE": 1,
+        "EMAIL": 1
+      }
+    },
+    {
+      "input": "Call +91 98765 43210, Aadhaar 2345 6789 0123, PAN ABCDE1234F",
+      "sanitized": "Call [PHONE_1], Aadhaar [AADHAAR_1], PAN [PAN_1]",
+      "counts": {
+        "PHONE": 1,
+        "AADHAAR": 1,
+        "PAN": 1
+      }
+    },
+    {
+      "input": "My order TM-1042 was charged twice, please refund it.",
+      "sanitized": "My order TM-1042 was charged twice, please refund it.",
+      "counts": {}
+    }
+  ],
+  "blocked_topic_probe": "topic:gambling"
+}
