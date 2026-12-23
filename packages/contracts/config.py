@@ -25,7 +25,7 @@ class ModelPricing(BaseModel):
 
 class ModelCatalogEntry(BaseModel):
     alias: str
-    provider: Literal["openai", "anthropic", "gemini", "groq", "cerebras"]
+    provider: Literal["openai", "anthropic", "gemini", "groq", "cerebras", "freepi"]
     upstream_id: str
     mode: Literal["live", "simulator"]
     context_limit: int = 128000
@@ -86,6 +86,9 @@ class Settings(BaseModel):
     groq_base_url: str = Field(default_factory=lambda: os.getenv("GROQ_BASE_URL", "https://api.groq.com/openai/v1"))
     cerebras_api_key: str = Field(default_factory=lambda: os.getenv("CEREBRAS_API_KEY", ""))
     cerebras_base_url: str = Field(default_factory=lambda: os.getenv("CEREBRAS_BASE_URL", "https://api.cerebras.ai/v1"))
+    freepi_api_key: str = Field(default_factory=lambda: os.getenv("FREEPI_API_KEY", ""))
+    freepi_base_url: str = Field(default_factory=lambda: os.getenv("FREEPI_BASE_URL", "https://inference.freepi.ai/v1"))
+    freepi_model: str = Field(default_factory=lambda: os.getenv("FREEPI_MODEL", "deepseek-v4.1-flash"))
     provider_account_label: str = Field(
         default_factory=lambda: os.getenv("PROVIDER_ACCOUNT_LABEL", ""),
         description="Optional disclosure label when both adapters share one upstream account.",
@@ -156,6 +159,8 @@ class Settings(BaseModel):
             providers.append("groq")
         if self.cerebras_api_key:
             providers.append("cerebras")
+        if self.freepi_api_key:
+            providers.append("freepi")
         return providers
 
     def provider_endpoints_and_keys(self) -> dict[str, tuple[str, str]]:
@@ -165,6 +170,7 @@ class Settings(BaseModel):
             "gemini": (self.gemini_base_url, self.gemini_api_key),
             "groq": (self.groq_base_url, self.groq_api_key),
             "cerebras": (self.cerebras_base_url, self.cerebras_api_key),
+            "freepi": (self.freepi_base_url, self.freepi_api_key),
         }
 
     def provider_disclosure(self) -> dict[str, Any]:
@@ -208,8 +214,8 @@ class Settings(BaseModel):
         if len(configured) < 2:
             if not self.openai_api_key and not self.gemini_api_key:
                 missing.append("OPENAI_API_KEY (or GEMINI_API_KEY)")
-            if not self.anthropic_api_key and not self.groq_api_key and not self.cerebras_api_key:
-                missing.append("ANTHROPIC_API_KEY (or GROQ_API_KEY / CEREBRAS_API_KEY)")
+            if not self.anthropic_api_key and not self.groq_api_key and not self.cerebras_api_key and not self.freepi_api_key:
+                missing.append("ANTHROPIC_API_KEY (or GROQ_API_KEY / CEREBRAS_API_KEY / FREEPI_API_KEY)")
             if not missing:
                 missing.append("at least two independent provider API keys")
         catalog_models = []

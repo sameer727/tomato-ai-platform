@@ -102,7 +102,7 @@ jobs:
       - run: docker compose build
       - name: Verify all catalog profiles are baked into Docker image
         run: |
-          docker compose run --rm --no-deps gateway python -c "import pathlib; miss=[p for p in ('/app/config/models.json','/app/config/models.free_tier.json','/app/config/models.freepi.json') if not pathlib.Path(p).is_file()]; assert not miss, miss; print('All catalogs present in image')"
+          docker compose run --rm --no-deps gateway python -c "import pathlib; miss=[p for p in ('/app/config/models.json','/app/config/models.free_tier.json','/app/config/models.gemini_freepi.json','/app/config/models.freepi.json') if not pathlib.Path(p).is_file()]; assert not miss, miss; print('All catalogs present in image')"
       - run: docker compose up -d
       - name: Wait for gateway readiness
         run: |

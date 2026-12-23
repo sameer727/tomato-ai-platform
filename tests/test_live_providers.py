@@ -27,6 +27,7 @@ def _live_providers() -> list[str]:
         ("GEMINI_API_KEY", "gemini"),
         ("GROQ_API_KEY", "groq"),
         ("CEREBRAS_API_KEY", "cerebras"),
+        ("FREEPI_API_KEY", "freepi"),
     ):
         if os.getenv(env):
             names.append(name)

@@ -250,3 +250,42 @@ def test_control_resolve_active_providers_queries_gateway_when_keyless(monkeypat
     fake_resp.json.return_value = {"providers": ["gemini", "groq"]}
     monkeypatch.setattr("httpx.get", lambda url, timeout=1.5: fake_resp)
     assert _resolve_active_providers(s) == ["gemini", "groq"]
+
+
+def test_gemini_freepi_catalog_profile_and_truthful_identity():
+    from packages.contracts.config import Settings, get_active_models, load_catalog
+    from services.gateway.providers import _build_openai_compat_payload
+
+    cat_path = (ROOT / "config" / "models.gemini_freepi.json").resolve()
+    cat = load_catalog(str(cat_path))
+    live = [m for m in cat.models if m.mode == "live"]
+    assert {m.provider for m in live} == {"gemini", "freepi"}
+    assert "openai" not in {m.provider for m in live} and "anthropic" not in {m.provider for m in live}
+
+    ids = {m.provider: m.upstream_id for m in live}
+    assert ids["gemini"] == "gemini-3.8-flash"
+    assert ids["freepi"] == "deepseek-v4.1-flash"
+
+    s = Settings(
+        provider_mode="live",
+        model_catalog_path=str(cat_path),
+        gemini_api_key="gem-test",
+        freepi_api_key="fp-test",
+    )
+    assert s.configured_providers() == ["gemini", "freepi"]
+    assert {m.provider for m in get_active_models(s)} == {"gemini", "freepi"}
+    disc = s.provider_disclosure()
+    assert disc["independent_provider_redundancy"] is True
+    assert disc["same_upstream_host"] is False
+    assert disc["same_api_key"] is False
+    assert s.live_readiness()["live_ready"] is True
+
+    # Single-provider fallback guard: only Gemini set -> only Gemini eligible
+    s_only_gem = Settings(provider_mode="live", model_catalog_path=str(cat_path), gemini_api_key="gem-test", freepi_api_key="")
+    assert s_only_gem.configured_providers() == ["gemini"]
+    assert s_only_gem.live_readiness()["live_ready"] is False
+
+    # FreePi payload uses standard max_tokens
+    fp_model = next(m for m in live if m.provider == "freepi")
+    payload = _build_openai_compat_payload(fp_model, messages=[{"role": "user", "content": "hi"}], max_tokens=64, stream=True)
+    assert payload["max_tokens"] == 64 and payload["model"] == "deepseek-v4.1-flash" and payload["stream_options"] == {"include_usage": True}

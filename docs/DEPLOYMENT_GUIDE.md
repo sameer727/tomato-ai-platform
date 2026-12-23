@@ -36,21 +36,26 @@ bash scripts/deploy.sh
 
 | Provider | Hardware / Cloud | OpenAI-Compat Endpoint | Signup Link | Env Variables |
 | --- | --- | --- | --- | --- |
-| **Google Gemini** | Google Cloud TPUs | `https://generativelanguage.googleapis.com/v1beta/openai/` | https://aistudio.google.com/apikey | `GEMINI_API_KEY`, `GEMINI_BASE_URL` |
-| **Groq** | Groq Cloud LPUs | `https://api.groq.com/openai/v1` | https://console.groq.com/keys | `GROQ_API_KEY`, `GROQ_BASE_URL` |
-| **Cerebras** (alt to Groq) | Cerebras WSE | `https://api.cerebras.ai/v1` | https://cloud.cerebras.ai/ | `CEREBRAS_API_KEY`, `CEREBRAS_BASE_URL` |
-| **OpenAI** (native) | OpenAI | `https://api.openai.com/v1` | https://platform.openai.com/api-keys | `OPENAI_API_KEY`, `OPENAI_BASE_URL` |
-| **Anthropic** (native) | Anthropic | `https://api.anthropic.com` | https://console.anthropic.com/settings/keys | `ANTHROPIC_API_KEY`, `ANTHROPIC_BASE_URL` |
+| **Google Gemini** | Google Cloud TPUs | `https://generativelanguage.googleapis.com/v1beta/openai/` | https://aistudio.google.com/apikey | `GEMINI_API_KEY`, `GEMINI_BASE_URL` | `gemini-3.8-flash` — streaming, tools, structured outputs; free tier may improve products outside EEA/UK/CH |
+| **FreePi** (dedicated ID `freepi`) | FreePi | `https://inference.freepi.ai/v1` | https://freepi.ai | `FREEPI_API_KEY`, `FREEPI_BASE_URL`, `FREEPI_MODEL` | `deepseek-v4.1-flash` — **policy warning**: logs traces for training & may share/sell them (no opt-out); interactive/synthetic use only, NOT for real PII, unattended loops, shadow traffic, or load tests |
+| **Cerebras** (recommended free alt for automated evals/agents) | Cerebras WSE | `https://api.cerebras.ai/v1` | https://cloud.cerebras.ai/ | `CEREBRAS_API_KEY`, `CEREBRAS_BASE_URL` | OpenAI-compat, streaming, tool calling (`n=1`) |
+| **Groq** | Groq Cloud LPUs | `https://api.groq.com/openai/v1` | https://console.groq.com/keys | `GROQ_API_KEY`, `GROQ_BASE_URL` | Free plan: 30 RPM / 1,000 RPD / 8,000 TPM / 200,000 TPD |
+| **OpenAI** (native) | OpenAI | `https://api.openai.com/v1` | https://platform.openai.com/api-keys | `OPENAI_API_KEY`, `OPENAI_BASE_URL` | Default catalog `config/models.json` (`gpt-6-luna`) |
+| **Anthropic** (native) | Anthropic | `https://api.anthropic.com` | https://console.anthropic.com/settings/keys | `ANTHROPIC_API_KEY`, `ANTHROPIC_BASE_URL` | Default catalog `config/models.json` (`claude-haiku-5-5`) |
 
-> Do **not** pair two OpenRouter models (or two formats of FreePi) as "independent providers" — they share one upstream endpoint.
+> **Cost accounting:** Actual billed cost on unpaid free tiers (`gemini-3.8-flash`, `deepseek-v4.1-flash` on FreePi) is `$0.00` (`₹0.00`); `pricing_per_million` is honestly set to `0.0` in `config/models.gemini_freepi.json` so no fabricated commercial pricing is quoted.
+> **Two wire formats warning:** Never count FreePi's OpenAI-wire and Anthropic-wire endpoints as two independent providers (`config/models.freepi.json` remains labeled NOT independent). Pairing **Gemini** (`generativelanguage.googleapis.com`) with **FreePi** (`inference.freepi.ai`) uses two genuinely independent hosts/keys, but FreePi's terms make **Gemini + Cerebras** (or **OpenAI + Anthropic**) safer for unattended 2×2 evals and automated refund loops. Use the **deterministic simulator** for the 50-concurrent-stream load benchmark so free-tier quotas are never exhausted.
 
-To run live verification with Gemini + Groq (`$0` free tier):
+To configure **Gemini + FreePi** (synthetic/interactive only):
 ```bash
 # In .env:
 PROVIDER_MODE=live
-MODEL_CATALOG_PATH=./config/models.free_tier.json
+MODEL_CATALOG_PATH=./config/models.gemini_freepi.json
 GEMINI_API_KEY=<your-gemini-key>
-GROQ_API_KEY=<your-groq-key>
+GEMINI_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai/
+FREEPI_API_KEY=<your-freepi-key>
+FREEPI_BASE_URL=https://inference.freepi.ai/v1
+FREEPI_MODEL=deepseek-v4.1-flash
 ```
 Verify active model IDs in Google AI Studio / Groq Console, adjust `config/models.free_tier.json` if needed, then run:
 ```bash

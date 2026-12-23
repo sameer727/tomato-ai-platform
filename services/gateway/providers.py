@@ -47,6 +47,7 @@ def _resolve_openai_compat(settings: Settings, provider: str) -> tuple[str, str]
         "gemini": (settings.gemini_base_url, settings.gemini_api_key),
         "groq": (settings.groq_base_url, settings.groq_api_key),
         "cerebras": (settings.cerebras_base_url, settings.cerebras_api_key),
+        "freepi": (settings.freepi_base_url, settings.freepi_api_key),
     }
     base, key = mapping[provider]
     return f"{base.rstrip('/')}/chat/completions", key
@@ -243,7 +244,7 @@ async def call_provider_non_stream(
 ) -> NormalizedCompletion:
     headers = dict(extra_headers or {})
     try:
-        if model.provider in ("openai", "gemini", "groq", "cerebras"):
+        if model.provider in ("openai", "gemini", "groq", "cerebras", "freepi"):
             compat_url, compat_key = _resolve_openai_compat(settings, model.provider)
             if settings.provider_mode == "live":
                 if not compat_key:
@@ -384,7 +385,7 @@ async def stream_provider_events(
     completion_id = f"chatcmpl-{request_id}"
 
     try:
-        if model.provider in ("openai", "gemini", "groq", "cerebras"):
+        if model.provider in ("openai", "gemini", "groq", "cerebras", "freepi"):
             compat_url, compat_key = _resolve_openai_compat(settings, model.provider)
             if settings.provider_mode == "live":
                 if not compat_key:

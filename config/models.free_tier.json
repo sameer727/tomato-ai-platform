@@ -6,7 +6,7 @@
     {
       "alias": "support-primary",
       "provider": "gemini",
-      "upstream_id": "gemini-2.5-flash",
+      "upstream_id": "gemini-3.8-flash",
       "mode": "live",
       "context_limit": 1048576,
       "output_cap": 8192,
