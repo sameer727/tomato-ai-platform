@@ -1,6 +1,6 @@
 # Tomato AI Platform — Final Independent Audit
 
-> Date: `2026-12-23` · Local head commit: `6d75a2e` + final performance/docs changes
+> Date: `2026-12-23` · Verified head commit: `c9af582` (see addenda below for final evidence)
 > Environment: Windows 11, Python 3.13.14 (`.venv`), Node 22.x, 12 logical CPUs.
 > Evidence below was produced by executed commands in this environment. Nothing in this document is a live-provider or Docker-runtime claim unless explicitly marked **verified**.
 
@@ -11,12 +11,12 @@
 | M1–M8 simulator contract & product features | **passed (simulator)** | `79 passed, 10 skipped`; `scripts/evaluator_smoke.py`; `scripts/e2e_verify.py` |
 | G1 animated responsive admin UI | **passed (local browser)** | `verify-ui.mjs`: 54/54 overflow+encoding, 54/54 live frame-motion, 6/6 hero WebP, fallback/policy checks; 19 screenshots + walkthrough video |
 | G2 50-concurrent-stream benchmark | **PASS on local SQLite baseline** | 3 × 500 streams, 50 concurrent, 0 failures; p50 15.39–15.80 ms, **p95 37.54–44.28 ms**, p99 59.46–64.64 ms; raw samples saved |
-| G3 shadow traffic | **implemented / off by default** | Bounded background sampling + comparison table + admin API; no live comparison artifact captured |
-| Infrastructure (11 Compose services) | **implemented + statically checked — runtime blocked (no Docker)** | YAML parses, 11 services, multi-stage Dockerfile, Caddy routes, tests in `tests/test_infrastructure.py` |
+| G3 shadow traffic | **simulator verified; live blocked** | Bounded background sampling + comparison table + admin API; 5 simulator comparisons in `artifacts/evidence/shadow_simulator.json`; live provider comparison awaits credentials |
+| Infrastructure (11 Compose services) | **verified in GitHub Actions CI** | Full build/up/migrate/seed/check-ready/evaluator-smoke/restart-recovery passed in CI run `51411086425` (`docker-compose-smoke`); no local Docker installed |
 | Real provider compliance | **prepared — live run blocked (no credentials)** | Official independent OpenAI + Anthropic catalog; FreePi preserved as optional shared-profile; disclosure logic; live tests skip cleanly |
-| Public GitHub repository | **blocked (not created)** | `gh` authenticated as `sameer727`; no Tomato repo exists and no remote configured; unlock timestamp not available in this environment |
+| Public GitHub repository | **created & synced** | https://github.com/sameer727/tomato-ai-platform (`PUBLIC`); `main` synced; assignment unlock timestamp still unavailable to verify creation date |
 
-The honest overall position: **all independent engineering is complete and locally verified; live provider verification, Docker runtime verification, public publication and external deployment remain genuinely blocked on missing credentials/host/authorization.**
+The honest overall position: **engineering is complete and verified locally (simulator) and in CI (PostgreSQL/pgvector/Redis + full Compose smoke); live official-provider verification and external HTTPS deployment remain genuinely blocked on missing API keys and hosting credentials.**
 
 ---
 
@@ -30,9 +30,9 @@ The honest overall position: **all independent engineering is complete and local
 
 # terminal 2 — fresh seeded SQLite DB + 4-worker gateway/edge (benchmark instance)
 rm -f data/bench_official.db*
-SQLITE_PATH="C:/Users/Lenovo/Tomato AI platform/data/bench_official.db" \
+SQLITE_PATH="./data/bench_official.db" \
   .venv/Scripts/python.exe -m scripts.ops seed
-SQLITE_PATH="C:/Users/Lenovo/Tomato AI platform/data/bench_official.db" \
+SQLITE_PATH="./data/bench_official.db" \
   TRACE_FLUSH_INTERVAL_MS=500 TRACE_BATCH_SIZE=200 \
   .venv/Scripts/python.exe -m uvicorn services.edge.app:app \
   --host 127.0.0.1 --port 8107 --workers 4 --log-level warning
@@ -158,18 +158,18 @@ Feature-specific evidence already in automated suites:
 ## 7. Remaining blockers (not defects hidden by simulator runs)
 
 1. **Live providers**: `OPENAI_API_KEY` and `ANTHROPIC_API_KEY` missing; live suite/tests skipped. Live pricing metadata must be verified against current vendor rate cards.
-2. **Docker runtime**: Docker/Compose unavailable; Compose/Postgres/pgvector/Redis/worker stack is implemented and statically tested but not executed here.
-3. **Public repo/deployment**: no remote or public GitHub repository created; no hosting credentials/host/TLS configured; unlock timestamp not verified.
-4. **G3 shadow traffic**: implemented and wired; no live comparison artifact because shadow is disabled by default and requires live providers.
+2. **External HTTPS deployment**: no hosting credentials/host/TLS configured; Compose/PostgreSQL/pgvector/Redis runtime itself is verified in CI.
+3. **Assignment unlock timestamp**: not available locally to compare against repository `createdAt`.
+4. **G3 shadow traffic**: simulator comparison artifact exists (`artifacts/evidence/shadow_simulator.json`); live shadow comparison requires provider keys.
 
 ## 8. Honest rubric estimate (based on local evidence)
 
-- **M1–M8**: strong implementation and simulator evidence; live provider verification blocked → likely high partial/full credit for simulator-complete requirements, with M1/live demo and parts of M3/M4/M6/M7 awaiting live/Docker evidence.
+- **M1–M8**: strong implementation, simulator evidence, and CI PostgreSQL/Redis/Compose integration; live official-provider checks remain blocked on missing API keys.
 - **G1**: very strong (verified animated UI, 9 pages, 6 widths, states, video).
 - **G2**: **PASS** on measured local simulator baseline (p95 37.54–44.28 ms < 50 ms, 3 runs, 0 errors).
-- **G3**: implemented, no measured agreement artifact yet.
-- **Engineering**: solid repo, tests, CI config, docs, evidence; public deployment/push remains blocked.
-- **Estimated range**: ~82–88 / 100 on local evidence, plus strong bonus (Hindi PII, sticky A/B, MCP, animated motion kit) — final score depends on live provider/Docker/public deployment evidence.
+- **G3**: implemented and simulator-verified; live comparison blocked on provider keys.
+- **Engineering**: public repo, green CI (including Compose smoke), docs, and evidence; external HTTPS deployment blocked on hosting credentials.
+- **Estimated range**: strong local + CI compliance; final score depends on live provider and external deployment evidence.
 
 ## 9. Evidence index
 
@@ -189,7 +189,7 @@ Feature-specific evidence already in automated suites:
 - Tempo Motion Kit installed: 34 headphone-Tomato WebPs copied from the kit after verifying its `checks/SHA256SUMS`; no gallery/source copied into the app bundle. Hero served-byte digest updated in `verify-tomato-hero.mjs`; `verify-ui.mjs` reports 54/54 motion, 6/6 hero WebP, 17/17 animated assets, all policy/fallback checks pass; `verify-motion-states.mjs` passes with 19 updated screenshots + refreshed walkthrough video (`artifacts/ui/motion/walkthrough.mp4`); optional promo film copied to `artifacts/ui/motion/tempo-promo.mp4`.
 - Active model correction verified against official docs on 2026-12-23: OpenAI `gpt-6-luna` and Anthropic `claude-haiku-5-5` replace deprecated `gpt-4o-mini` and retired `claude-3-5-haiku-20241022`; adapter forwards `reasoning_effort=none` for gpt-6-luna Chat Completions tools. Tests assert active model IDs and exclude retired IDs. Evaluator provider names remain `["openai","anthropic"]`; FreePi stays optional/shared-disclosure only.
 - Post-change 50-stream repeat on fresh seeded SQLite/4 workers: run 1 **PASS** (p50 21.42 ms, p95 **48.80 ms**, full-stream p95 40.07 ms, 35.64 rps, 0 errors); runs 2–3 on the same accumulating WAL process measured p95 52.58/50.75 ms (full-stream p95 49.89/48.22 ms, 0 errors), reported without hiding the marginal tail. The clean-SQLite 3-run baseline passing 37.54–44.28 ms remains preserved under `artifacts/load/baseline_sqlite/`.
-- Still blocked (unchanged): live provider keys, Docker/PostgreSQL/Redis runtime, public GitHub repo publication/creation-date verification, external HTTPS deployment, and G3 live shadow comparison.
+- Still blocked: live provider keys, external HTTPS deployment, and assignment unlock timestamp verification; Docker/PostgreSQL/Redis runtime is now verified in GitHub Actions CI.
 
 
 ## 11. Additional compliance evidence (final pass)
