@@ -1,4 +1,4 @@
-# Production Docker Compose override for a single Docker-capable host with HTTPS.
+# Production Docker Compose override for a single Docker-capable VM with auto-HTTPS.
 # Usage:
 #   docker compose -f compose.yaml -f compose.prod.yaml up --build -d
 
@@ -17,23 +17,49 @@ services:
 
   postgres:
     restart: unless-stopped
+
   redis:
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redisdata:/data
     restart: unless-stopped
+
   gateway:
+    environment:
+      APP_ENV: ${APP_ENV:-production}
+      PUBLIC_BASE_URL: https://${PUBLIC_DOMAIN:?Set PUBLIC_DOMAIN to your DNS hostname}
+      CORS_ALLOW_ORIGINS: ${CORS_ALLOW_ORIGINS:-}
     restart: unless-stopped
+
   control:
+    environment:
+      APP_ENV: ${APP_ENV:-production}
+      PUBLIC_BASE_URL: https://${PUBLIC_DOMAIN:?Set PUBLIC_DOMAIN to your DNS hostname}
+      CORS_ALLOW_ORIGINS: ${CORS_ALLOW_ORIGINS:-}
     restart: unless-stopped
+
   refund_agent:
+    environment:
+      APP_ENV: ${APP_ENV:-production}
     restart: unless-stopped
+
   trace_worker:
+    environment:
+      APP_ENV: ${APP_ENV:-production}
     restart: unless-stopped
+
   eval_worker:
+    environment:
+      APP_ENV: ${APP_ENV:-production}
     restart: unless-stopped
+
   admin:
     restart: unless-stopped
+
   simulator:
     restart: unless-stopped
 
 volumes:
   caddy_data:
   caddy_config:
+  redisdata:

@@ -18,20 +18,17 @@ curl -fsSL https://get.docker.com | sh
 git clone https://github.com/sameer727/tomato-ai-platform.git
 cd tomato-ai-platform
 
-# 2. Bootstrap .env (never commit .env!)
-python3 scripts/bootstrap.py --mode live --enable-eval-hooks
-# Edit .env: set PUBLIC_DOMAIN, PUBLIC_BASE_URL=https://<domain>, APP_ENV=production,
-#   and your TWO independent provider API keys (see below).
+# 2. Configure production .env (never commit .env!)
+cp .env.production.example .env
+# Edit .env: set strong KEY_HASH_PEPPER, ADMIN_SESSION_SECRET, ADMIN_BOOTSTRAP_PASSWORD,
+#   POSTGRES_PASSWORD, PUBLIC_DOMAIN, PUBLIC_BASE_URL, CORS_ALLOW_ORIGINS,
+#   MODEL_CATALOG_PATH, and your TWO independent provider API keys.
 
-# 3. Boot full stack with Let's Encrypt HTTPS + restart policies
-docker compose -f compose.yaml -f compose.prod.yaml up --build -d
-docker compose run --rm ops python -m scripts.ops migrate
-docker compose run --rm ops python -m scripts.ops seed
-docker compose run --rm ops python -m scripts.ops check-ready --require-live
-
-# 4. External verification (run from outside the VM)
-python3 scripts/evaluator_smoke.py https://<domain> --json-out artifacts/evidence/prod_smoke.json
+# 3. Run reproducible deployment script (pre-flight check, Compose config, build, up, migrate, seed, readiness, optional smoke)
+bash scripts/deploy.sh
 ```
+
+> **ARM64 compatibility note (Oracle Cloud ARM A1):** Python 3.12 (`python:3.12-slim`), `pgvector/pgvector:pg16`, `redis:7-alpine`, `caddy:2-alpine`, `psycopg[binary]`, `redis`, `pgvector`, and `fastembed`/`onnxruntime` publish `linux/arm64` wheels/images. However, **this stack has been CI-verified on `linux/amd64` only** (no ARM64 build was executed here). If `fastembed` build/runtime hits an ARM64 issue, set `COMPOSE_EMBEDDING_BACKEND=hash-384-fallback` temporarily while investigating, or use an x86 VPS such as Hetzner CX23.
 
 > After grading finishes, set `TOMATO_EVAL_HOOKS=false` in `.env` and run `docker compose -f compose.yaml -f compose.prod.yaml up -d gateway control`.
 

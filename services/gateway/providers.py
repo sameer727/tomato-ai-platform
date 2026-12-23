@@ -179,6 +179,52 @@ def _map_anthropic_stop(reason: str | None) -> str:
     return "stop"
 
 
+def _build_openai_compat_payload(
+    model: ModelCatalogEntry,
+    *,
+    messages: list[dict[str, Any]],
+    max_tokens: int,
+    stream: bool,
+    tools: list[dict[str, Any]] | None = None,
+    tool_choice: Any = None,
+    temperature: float | None = None,
+    top_p: float | None = None,
+    stop: str | list[str] | None = None,
+    response_format: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Build normalized OpenAI-compatible payload honoring provider-specific quirks.
+
+    * Groq deprecates ``max_tokens`` in favor of ``max_completion_tokens`` (never send both).
+    * Cerebras prefers ``max_completion_tokens`` and enforces ``n=1`` / no ``tool_stream``.
+    * OpenAI and Gemini accept ``max_tokens``; ``reasoning_effort`` is sent only when
+      explicitly configured on the catalog entry.
+    """
+    token_param = "max_completion_tokens" if model.provider in ("groq", "cerebras") else "max_tokens"
+    payload: dict[str, Any] = {
+        "model": model.upstream_id,
+        "messages": messages,
+        token_param: max_tokens,
+        "stream": stream,
+    }
+    if stream:
+        payload["stream_options"] = {"include_usage": True}
+    if model.chat_reasoning_effort:
+        payload["reasoning_effort"] = model.chat_reasoning_effort
+    if tools and tool_choice != "none":
+        payload["tools"] = tools
+        if tool_choice is not None:
+            payload["tool_choice"] = tool_choice
+    if temperature is not None:
+        payload["temperature"] = temperature
+    if top_p is not None:
+        payload["top_p"] = top_p
+    if stop is not None:
+        payload["stop"] = stop
+    if not stream and response_format is not None:
+        payload["response_format"] = response_format
+    return payload
+
+
 async def call_provider_non_stream(
     client: httpx.AsyncClient,
     settings: Settings,
@@ -203,26 +249,18 @@ async def call_provider_non_stream(
                 if not compat_key:
                     raise UpstreamError(503, "provider_not_configured", f"{model.provider} adapter has no configured API key.", retryable=False)
                 headers["Authorization"] = f"Bearer {compat_key}"
-            payload: dict[str, Any] = {
-                "model": model.upstream_id,
-                "messages": messages,
-                "max_tokens": max_tokens,
-                "stream": False,
-            }
-            if model.chat_reasoning_effort:
-                payload["reasoning_effort"] = model.chat_reasoning_effort
-            if tools and tool_choice != "none":
-                payload["tools"] = tools
-                if tool_choice is not None:
-                    payload["tool_choice"] = tool_choice
-            if temperature is not None:
-                payload["temperature"] = temperature
-            if top_p is not None:
-                payload["top_p"] = top_p
-            if stop is not None:
-                payload["stop"] = stop
-            if response_format is not None:
-                payload["response_format"] = response_format
+            payload = _build_openai_compat_payload(
+                model,
+                messages=messages,
+                max_tokens=max_tokens,
+                stream=False,
+                tools=tools,
+                tool_choice=tool_choice,
+                temperature=temperature,
+                top_p=top_p,
+                stop=stop,
+                response_format=response_format,
+            )
 
             resp = await client.post(compat_url, json=payload, headers=headers, timeout=timeout_seconds)
             if resp.status_code >= 400:
@@ -352,25 +390,17 @@ async def stream_provider_events(
                 if not compat_key:
                     raise UpstreamError(503, "provider_not_configured", f"{model.provider} adapter has no configured API key.", retryable=False)
                 headers["Authorization"] = f"Bearer {compat_key}"
-            payload: dict[str, Any] = {
-                "model": model.upstream_id,
-                "messages": messages,
-                "max_tokens": max_tokens,
-                "stream": True,
-                "stream_options": {"include_usage": True},
-            }
-            if model.chat_reasoning_effort:
-                payload["reasoning_effort"] = model.chat_reasoning_effort
-            if tools and tool_choice != "none":
-                payload["tools"] = tools
-                if tool_choice is not None:
-                    payload["tool_choice"] = tool_choice
-            if temperature is not None:
-                payload["temperature"] = temperature
-            if top_p is not None:
-                payload["top_p"] = top_p
-            if stop is not None:
-                payload["stop"] = stop
+            payload = _build_openai_compat_payload(
+                model,
+                messages=messages,
+                max_tokens=max_tokens,
+                stream=True,
+                tools=tools,
+                tool_choice=tool_choice,
+                temperature=temperature,
+                top_p=top_p,
+                stop=stop,
+            )
 
             async with client.stream("POST", compat_url, json=payload, headers=headers, timeout=timeout_seconds) as resp:
                 if resp.status_code >= 400:

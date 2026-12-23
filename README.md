@@ -145,7 +145,7 @@ curl -fsSN http://127.0.0.1:8080/v1/chat/completions \
 
 | Check | Command / Job | Result |
 | --- | --- | --- |
-| Local + CI combined Python tests | Local `pytest` + CI `backend-tests` + CI `postgres-redis-integration` | **88 combined unique passed, 0 failed, 10 skipped** (`83` local/CI functional + `5` Postgres/pgvector/Redis/Streams; `10` skipped are live-provider tests) |
+| Local + CI combined Python tests | Local `pytest` + CI `backend-tests` + CI `postgres-redis-integration` | **94 combined unique passed, 0 failed, 10 skipped** (`89` local/CI functional + `5` Postgres/pgvector/Redis/Streams; `10` skipped are live-provider tests) |
 | CI `docker-compose-smoke` | GitHub Actions run [`51411086425`](https://github.com/sameer727/tomato-ai-platform/actions/runs/51411086425) | **Passed (1m45s)** — 11-service build, up, ready, migrate, seed, check-ready, 14-check `evaluator_smoke.py`, `restart gateway postgres` recovery, re-smoke |
 | CI `postgres-redis-integration` | GitHub Actions (`pgvector/pgvector:pg16` + `redis:7-alpine`) | **5 passed in 0.48s** — pgvector cosine + isolation, multi-replica Redis RPM, 100-thread Postgres budget race, Redis Streams `XADD→XREADGROUP→Postgres→XACK` dedup |
 | CI `frontend-build` | GitHub Actions (Node 22) | **Passed (15s)** |

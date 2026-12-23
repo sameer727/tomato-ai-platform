@@ -263,10 +263,19 @@ class Settings(BaseModel):
                     "shared_upstream_account=true: adapters share host/key/account label and do NOT provide "
                     "independent provider redundancy."
                 )
-        if self.app_env == "production" and self.tomato_eval_hooks:
-            warnings.append(
-                "TOMATO_EVAL_HOOKS=true in production; disable after controlled grading window completes."
-            )
+        if self.app_env == "production":
+            if not self.admin_bootstrap_password or self.admin_bootstrap_password == "tomato-admin-local" or len(self.admin_bootstrap_password) < 12:
+                raise RuntimeError(
+                    "APP_ENV=production rejected: set a strong non-default ADMIN_BOOTSTRAP_PASSWORD (>= 12 chars)."
+                )
+            if "change-in-production" in self.key_hash_pepper or "change-in-production" in self.admin_session_secret:
+                raise RuntimeError(
+                    "APP_ENV=production rejected: replace default KEY_HASH_PEPPER and ADMIN_SESSION_SECRET."
+                )
+            if self.tomato_eval_hooks:
+                warnings.append(
+                    "TOMATO_EVAL_HOOKS=true in production; disable after controlled grading window completes."
+                )
         return warnings
 
 

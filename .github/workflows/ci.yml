@@ -84,7 +84,25 @@ jobs:
           python-version: "3.12"
       - run: python scripts/bootstrap.py --mode simulator --enable-eval-hooks
       - run: docker compose config --quiet
+      - name: Verify MODEL_CATALOG_PATH propagation and prod override safety
+        run: |
+          MODEL_CATALOG_PATH=./config/models.free_tier.json PUBLIC_DOMAIN=tomato.example.com \
+            docker compose -f compose.yaml -f compose.prod.yaml config --format json > /tmp/merged_prod.json
+          python - <<'PY'
+          import json
+          cfg = json.load(open("/tmp/merged_prod.json"))
+          for svc in ("gateway", "control", "eval_worker", "ops"):
+              actual = cfg["services"][svc]["environment"]["MODEL_CATALOG_PATH"]
+              assert actual == "./config/models.free_tier.json", f"{svc} wrong catalog: {actual}"
+          assert "ports" not in cfg["services"]["postgres"], "postgres must not expose host ports"
+          assert "ports" not in cfg["services"]["redis"], "redis must not expose host ports"
+          assert "appendonly" in " ".join(cfg["services"]["redis"].get("command", [])), "redis AOF must be enabled in prod"
+          print("Prod Compose config checks PASSED")
+          PY
       - run: docker compose build
+      - name: Verify all catalog profiles are baked into Docker image
+        run: |
+          docker compose run --rm --no-deps gateway python -c "import pathlib; miss=[p for p in ('/app/config/models.json','/app/config/models.free_tier.json','/app/config/models.freepi.json') if not pathlib.Path(p).is_file()]; assert not miss, miss; print('All catalogs present in image')"
       - run: docker compose up -d
       - name: Wait for gateway readiness
         run: |

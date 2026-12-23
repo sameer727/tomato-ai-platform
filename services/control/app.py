@@ -58,6 +58,37 @@ def _require_admin(
     return sess
 
 
+def _resolve_active_providers(settings: Any) -> list[str]:
+    """Return active provider names without requiring provider secrets on control.
+
+    In single-origin or simulator mode, local settings already know the active list.
+    In separated Docker Compose live mode (where only gateway holds provider keys),
+    query gateway /health/ready internally or fall back to CONFIGURED_PROVIDERS env.
+    """
+    local = settings.configured_providers()
+    if settings.provider_mode == "simulator" or local:
+        return local
+    import os
+
+    env_override = [p.strip() for p in os.getenv("CONFIGURED_PROVIDERS", "").split(",") if p.strip()]
+    if env_override:
+        return env_override
+    try:
+        import httpx
+
+        base = settings.internal_gateway_url.rstrip("/")
+        if base.endswith("/v1"):
+            base = base[:-3]
+        resp = httpx.get(f"{base}/health/ready", timeout=1.5)
+        if resp.status_code == 200:
+            provs = resp.json().get("providers")
+            if isinstance(provs, list):
+                return [str(p) for p in provs]
+    except Exception:
+        pass
+    return local
+
+
 def create_control_app() -> FastAPI:
     app = FastAPI(title="Tomato Control API", version="1.0.0")
 
@@ -79,7 +110,7 @@ def create_control_app() -> FastAPI:
         return JSONResponse(
             status_code=200,
             headers={"Cache-Control": "no-store"},
-            content={"providers": settings.configured_providers()},
+            content={"providers": _resolve_active_providers(settings)},
         )
 
     @app.post("/api/eval/team")
@@ -154,7 +185,7 @@ def create_control_app() -> FastAPI:
                     settings.default_token_budget,
                     budget_inr,
                     json.dumps(blocked_topics),
-                    json.dumps(settings.configured_providers()),
+                    json.dumps(_resolve_active_providers(settings)),
                     settings.cache_similarity_threshold,
                     settings.cache_ttl_seconds,
                     expires_at,
@@ -201,7 +232,7 @@ def create_control_app() -> FastAPI:
         settings = get_settings()
         return {
             "provider_mode": settings.provider_mode,
-            "providers": settings.configured_providers(),
+            "providers": _resolve_active_providers(settings),
             "eval_hooks": settings.tomato_eval_hooks,
             "usd_inr": settings.usd_inr,
             "embedding_backend": settings.embedding_backend,

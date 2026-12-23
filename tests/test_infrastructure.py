@@ -4,6 +4,8 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+import pytest
+
 from packages.storage.db import _SCHEMA_SQL, translate_postgres_sql
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -145,3 +147,106 @@ def test_free_tier_independent_catalog_profile_loads_and_discloses_independence(
     assert disc["independent_provider_redundancy"] is True
     assert s.live_readiness()["live_ready"] is True
     assert s.validate_startup() == []
+
+
+def test_all_four_catalog_profiles_filter_uncredentialed_providers():
+    from packages.contracts.config import Settings, get_active_models
+
+    # 1. Simulator profile
+    s_sim = Settings(provider_mode="simulator", model_catalog_path=str((ROOT / "config" / "models.json").resolve()))
+    assert {m.provider for m in get_active_models(s_sim)} == {"openai", "anthropic"}
+
+    # 2. Native OpenAI + Anthropic profile
+    s_nat = Settings(
+        provider_mode="live",
+        model_catalog_path=str((ROOT / "config" / "models.json").resolve()),
+        openai_api_key="oa-test",
+        anthropic_api_key="an-test",
+    )
+    assert s_nat.configured_providers() == ["openai", "anthropic"]
+    assert {m.provider for m in get_active_models(s_nat)} == {"openai", "anthropic"}
+
+    # 3. Gemini + Groq profile — Cerebras MUST NOT be eligible without its key!
+    free_cat = str((ROOT / "config" / "models.free_tier.json").resolve())
+    s_gg = Settings(provider_mode="live", model_catalog_path=free_cat, gemini_api_key="gm-test", groq_api_key="gq-test")
+    assert s_gg.configured_providers() == ["gemini", "groq"]
+    active_gg = {m.provider for m in get_active_models(s_gg)}
+    assert active_gg == {"gemini", "groq"} and "cerebras" not in active_gg
+
+    # 4. Gemini + Cerebras profile — Groq MUST NOT be eligible without its key!
+    s_gc = Settings(provider_mode="live", model_catalog_path=free_cat, gemini_api_key="gm-test", cerebras_api_key="cb-test")
+    assert s_gc.configured_providers() == ["gemini", "cerebras"]
+    active_gc = {m.provider for m in get_active_models(s_gc)}
+    assert active_gc == {"gemini", "cerebras"} and "groq" not in active_gc
+
+
+def test_compose_does_not_hardcode_model_catalog_path():
+    text = (ROOT / "compose.yaml").read_text(encoding="utf-8")
+    assert "MODEL_CATALOG_PATH: /app/config/models.json" not in text
+    assert text.count("MODEL_CATALOG_PATH: ${MODEL_CATALOG_PATH:-/app/config/models.json}") == 4
+
+
+def test_openai_compat_payload_normalization_per_provider():
+    from packages.contracts.config import ModelCatalogEntry, ModelPricing
+    from services.gateway.providers import _build_openai_compat_payload
+
+    def _entry(prov: str, uid: str, eff: str | None = None) -> ModelCatalogEntry:
+        return ModelCatalogEntry(
+            alias=f"a-{prov}", provider=prov, upstream_id=uid, mode="live",
+            pricing_per_million=ModelPricing(input=0.0, output=0.0),
+            chat_reasoning_effort=eff,
+        )
+
+    msgs = [{"role": "user", "content": "hi"}]
+    rf = {"type": "json_object"}
+    tools = [{"type": "function", "function": {"name": "f", "parameters": {"type": "object"}}}]
+
+    p_groq = _build_openai_compat_payload(_entry("groq", "openai/gpt-oss-120b"), messages=msgs, max_tokens=128, stream=False, tools=tools, tool_choice="auto", response_format=rf)
+    assert p_groq["max_completion_tokens"] == 128 and "max_tokens" not in p_groq and p_groq["response_format"] == rf and p_groq["tool_choice"] == "auto"
+
+    p_cb = _build_openai_compat_payload(_entry("cerebras", "gpt-oss-120b"), messages=msgs, max_tokens=64, stream=True)
+    assert p_cb["max_completion_tokens"] == 64 and "max_tokens" not in p_cb and p_cb["stream_options"] == {"include_usage": True} and "response_format" not in p_cb
+
+    p_gem = _build_openai_compat_payload(_entry("gemini", "gemini-2.5-flash"), messages=msgs, max_tokens=256, stream=True)
+    assert p_gem["max_tokens"] == 256 and "max_completion_tokens" not in p_gem and "reasoning_effort" not in p_gem
+
+    p_oa = _build_openai_compat_payload(_entry("openai", "gpt-6-luna", "none"), messages=msgs, max_tokens=64, stream=False)
+    assert p_oa["max_tokens"] == 64 and p_oa["reasoning_effort"] == "none"
+
+
+def test_production_startup_rejects_default_secrets():
+    from packages.contracts.config import Settings
+
+    s_default_pw = Settings(
+        app_env="production", provider_mode="simulator",
+        admin_bootstrap_password="tomato-admin-local",
+        key_hash_pepper="a" * 32, admin_session_secret="b" * 32,
+    )
+    with pytest.raises(RuntimeError, match="ADMIN_BOOTSTRAP_PASSWORD"):
+        s_default_pw.validate_startup()
+
+    s_default_pepper = Settings(
+        app_env="production", provider_mode="simulator",
+        admin_bootstrap_password="strong-unique-password-123",
+        key_hash_pepper="local-dev-pepper-change-in-production",
+        admin_session_secret="local-admin-secret-change-in-production",
+    )
+    with pytest.raises(RuntimeError, match="KEY_HASH_PEPPER"):
+        s_default_pepper.validate_startup()
+
+
+def test_control_resolve_active_providers_queries_gateway_when_keyless(monkeypatch):
+    from unittest.mock import MagicMock
+
+    from packages.contracts.config import Settings
+    from services.control.app import _resolve_active_providers
+
+    s = Settings(
+        provider_mode="live",
+        openai_api_key="", anthropic_api_key="", gemini_api_key="", groq_api_key="", cerebras_api_key="",
+        internal_gateway_url="http://gateway:8000/v1",
+    )
+    fake_resp = MagicMock(status_code=200)
+    fake_resp.json.return_value = {"providers": ["gemini", "groq"]}
+    monkeypatch.setattr("httpx.get", lambda url, timeout=1.5: fake_resp)
+    assert _resolve_active_providers(s) == ["gemini", "groq"]
