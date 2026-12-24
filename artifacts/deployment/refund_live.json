@@ -1,0 +1,85 @@
+{
+  "timestamp_utc": "2026-12-24T07:05:38.769148+00:00",
+  "base_url": "https://tomato-ai-platform-59ya.vercel.app",
+  "mode": "live_gemini_only",
+  "provider": "gemini",
+  "independent_provider_redundancy": false,
+  "all_agent_calls_via_gateway": true,
+  "linked_traces_found_in_admin": 3,
+  "linked_traces_expected": 3,
+  "scenarios": {
+    "tm1042_eligible_confirm": {
+      "status": "PASS",
+      "receipt": {
+        "status": "completed",
+        "idempotent_replay": false,
+        "order_id": "TM-1042",
+        "amount_inr": 349.0,
+        "receipt_code": "RCPT-TM-1042-9B1AA1"
+      },
+      "duplicate_replay": {
+        "status": "already_refunded",
+        "idempotent_replay": true,
+        "order_id": "TM-1042",
+        "amount_inr": 349.0,
+        "receipt_code": "RCPT-TM-1042-9B1AA1"
+      },
+      "pii_redacted_in_reply": true,
+      "pii_redacted_in_trace": true,
+      "linked_traces": [
+        {
+          "request_id": "req_50f501da51e64a49",
+          "provider": "gemini",
+          "fallback": false,
+          "turn": 1
+        },
+        {
+          "request_id": "req_52a8786aa82442c5",
+          "provider": "gemini",
+          "fallback": false,
+          "turn": 2
+        },
+        {
+          "request_id": "req_3b4622d2e8824fca",
+          "provider": "gemini",
+          "fallback": false,
+          "turn": 3
+        }
+      ]
+    },
+    "tm1044_already_refunded": {
+      "status": "PASS",
+      "traces": [
+        {
+          "request_id": "req_005bf6a9ed5241fb",
+          "provider": "gemini",
+          "fallback": false,
+          "turn": 1
+        },
+        {
+          "request_id": "req_cb803633ea7b45b1",
+          "provider": "gemini",
+          "fallback": false,
+          "turn": 2
+        }
+      ]
+    },
+    "tm9999_invalid_order": {
+      "status": "PASS",
+      "traces": [
+        {
+          "request_id": "req_3d1f6df8f4f641b3",
+          "provider": "gemini",
+          "fallback": false,
+          "turn": 1
+        },
+        {
+          "request_id": "req_9d7d698b106e4013",
+          "provider": "gemini",
+          "fallback": false,
+          "turn": 2
+        }
+      ]
+    }
+  }
+}

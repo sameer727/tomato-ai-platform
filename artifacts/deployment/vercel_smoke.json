@@ -1,0 +1,89 @@
+{
+  "timestamp_utc": "2026-12-24T07:04:56.638227+00:00",
+  "base_url": "https://tomato-ai-platform-59ya.vercel.app",
+  "providers": [
+    "gemini"
+  ],
+  "independent_provider_redundancy": false,
+  "auto_chat": {
+    "provider": "gemini",
+    "cache": "miss"
+  },
+  "chaos_failover": {
+    "gemini": "honest_503_no_backup_provider"
+  },
+  "checks_passed": 14,
+  "checks_failed": 0,
+  "checks": [
+    {
+      "check": "eval_providers_envelope",
+      "status": "PASS",
+      "latency_ms": 578.25
+    },
+    {
+      "check": "eval_team_empty_body",
+      "status": "PASS",
+      "latency_ms": 668.75
+    },
+    {
+      "check": "missing_auth_401",
+      "status": "PASS",
+      "latency_ms": 904.99
+    },
+    {
+      "check": "invalid_auth_401",
+      "status": "PASS",
+      "latency_ms": 490.86
+    },
+    {
+      "check": "malformed_json_400",
+      "status": "PASS",
+      "latency_ms": 797.88
+    },
+    {
+      "check": "invalid_eval_team_rpm_400",
+      "status": "PASS",
+      "latency_ms": 545.48
+    },
+    {
+      "check": "invalid_eval_team_budget_400",
+      "status": "PASS",
+      "latency_ms": 568.93
+    },
+    {
+      "check": "invalid_eval_team_topics_400",
+      "status": "PASS",
+      "latency_ms": 552.03
+    },
+    {
+      "check": "chat_auto_json",
+      "status": "PASS",
+      "latency_ms": 1085.39
+    },
+    {
+      "check": "stream_unknown_model_single_provider",
+      "status": "PASS",
+      "latency_ms": 2905.07
+    },
+    {
+      "check": "chaos_single_provider_503_gemini",
+      "status": "PASS",
+      "latency_ms": 596.72
+    },
+    {
+      "check": "rpm_exceeded_429",
+      "status": "PASS",
+      "latency_ms": 4305.26
+    },
+    {
+      "check": "zero_budget_429",
+      "status": "PASS",
+      "latency_ms": 1117.0
+    },
+    {
+      "check": "blocked_topic_400",
+      "status": "PASS",
+      "latency_ms": 1194.74
+    }
+  ]
+}
