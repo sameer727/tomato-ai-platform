@@ -350,7 +350,7 @@ def test_deployment_scripts_use_isolated_venv_and_preserve_cli_env():
     assert "--allow-single-provider" in deploy_sh
 
     prod_compose = (ROOT / "compose.prod.yaml").read_text(encoding="utf-8")
-    assert "ports: !reset" in prod_compose
+    assert "ports: !override" in prod_compose
 
     for script_name in ("verify_gemini_refund_live.py", "verify_gemini_gateway_live.py"):
         src = (ROOT / "scripts" / script_name).read_text(encoding="utf-8")
