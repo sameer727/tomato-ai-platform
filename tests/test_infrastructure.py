@@ -343,6 +343,12 @@ def test_deployment_scripts_use_isolated_venv_and_preserve_cli_env():
     assert "python3-venv" in cloud_init
     assert ".venv-verify" in cloud_init
     assert "requirements-verification.txt" in cloud_init
+    assert "DEPLOY_USER" in cloud_init
+    assert "systemctl enable --now docker" in cloud_init
+    assert "usermod -aG docker" in cloud_init
+    assert "chown -R" in cloud_init
+    assert "chmod 600" in cloud_init
+    assert "ufw allow OpenSSH" in cloud_init
 
     deploy_sh = (ROOT / "scripts" / "deploy.sh").read_text(encoding="utf-8")
     assert ".venv-verify/bin/python" in deploy_sh
