@@ -2,7 +2,7 @@
 
 Internal OpenAI-compatible LLM gateway built for **40 product teams**, featuring multi-provider routing and failover, atomic INR/token budgeting, slot-safe semantic caching, PII & Hindi/Devanagari redaction, JSON schema validation with single-shot repair, an immutable prompt registry, 2×2 evaluations, async observability, a responsive 9-page React admin console with continuously animated Tempo headphone-Tomato WebP mascots, and a server-authorized refund agent.
 
-**[Live Demo](https://tomato-ai-platform-59ya.vercel.app)** · **[GitHub Repository](https://github.com/sameer727/tomato-ai-platform)** · **[CI (`51532707221` — 4/4 PASS)](https://github.com/sameer727/tomato-ai-platform/actions/runs/51532707221)** · **[Final Submission](docs/FINAL_SUBMISSION.md)** · **[Requirement Matrix](docs/REQUIREMENT_MATRIX.md)** · **[Evaluation Report](docs/EVALUATION_REPORT.md)** · **[Performance](docs/PERFORMANCE.md)**
+**[Live Demo](https://tomato-ai-platform-59ya.vercel.app)** · **[Architecture](ARCHITECTURE.md)** · **[GitHub Repository](https://github.com/sameer727/tomato-ai-platform)** · **[CI (`51533437882` — 4/4 PASS)](https://github.com/sameer727/tomato-ai-platform/actions/runs/51533437882)** · **[Final Submission](docs/FINAL_SUBMISSION.md)** · **[Requirement Matrix](docs/REQUIREMENT_MATRIX.md)** · **[Evaluation Report](docs/EVALUATION_REPORT.md)** · **[Performance](docs/PERFORMANCE.md)**
 
 ---
 
@@ -12,7 +12,7 @@ Internal OpenAI-compatible LLM gateway built for **40 product teams**, featuring
 | --- | --- | --- |
 | **Live Public Deployment (Vercel Services)** | **READY** | [tomato-ai-platform-59ya.vercel.app](https://tomato-ai-platform-59ya.vercel.app) — public (no SSO wall), single origin (`admin` Vite SPA + `api/index.py` Python 3.12 FastAPI on Fluid Compute with SSE, 300s timeout). `GET /api/eval/providers` → `{"providers":["gemini"]}`. **14/14** external evaluator smoke checks PASS ([`vercel_smoke.json`](artifacts/deployment/vercel_smoke.json)). Live refund agent **PASS** (`RCPT-TM-1042-9B1AA1`, PII redacted, **3/3** linked traces in [`refund_live.json`](artifacts/deployment/refund_live.json)). |
 | **Live Provider Mode (Gemini-only)** | **Operational (1 provider)** | Real API on Google's `$0` unpaid free tier (`PROVIDER_MODE=live`, `ALLOW_SINGLE_PROVIDER_LIVE=true`, [`config/models.gemini_only.json`](config/models.gemini_only.json)) across two distinct models (`gemini-3.1-flash-lite` & `gemini-3-flash-preview`): **10/10** strict adapter checks, **12/12** HTTP gateway checks, **5/5** live single-provider `pytest` checks (`test_live_failover_both_directions` skipped), **5/5** local refund agent scenarios (`RCPT-TM-1042-4A5240`). Honest flags: `live_operational=true`, `configured_provider_count=1`, `available_model_count=2`, `independent_provider_redundancy=false`, `assignment_provider_requirement_met=false`. |
-| **GitHub Actions CI** | **4 / 4 PASS** | Run [`51532707221`](https://github.com/sameer727/tomato-ai-platform/actions/runs/51532707221): `frontend-build` (21s), `backend-tests` (31s), `postgres-redis-integration` (1m14s), `docker-compose-smoke` (1m54s, incl. `free_tier` & `gemini_only` prod Compose config, `ports={80,443}`, restart recovery). |
+| **GitHub Actions CI** | **4 / 4 PASS** | Run [`51533437882`](https://github.com/sameer727/tomato-ai-platform/actions/runs/51533437882): `frontend-build`, `backend-tests`, `postgres-redis-integration`, `docker-compose-smoke` (incl. `free_tier` & `gemini_only` prod Compose config, `ports={80,443}`, restart recovery). |
 | **UI & Tempo Mascot** | **PASS** | 9 responsive pages, **54/54** overflow/encoding checks, **54/54** live motion checks, 17 animated WebP assets, autoplay with 0 manual toggles, 0 console errors ([`verify.json`](artifacts/ui/verify.json), [`walkthrough.mp4`](artifacts/ui/motion/walkthrough.mp4)). |
 | **Public Repo** | **PUBLIC** | [`sameer727/tomato-ai-platform`](https://github.com/sameer727/tomato-ai-platform) (`createdAt: 2026-12-23T17:46:05Z`), zero secrets in git history. |
 
@@ -185,7 +185,7 @@ curl -fsSN "$BASE/v1/chat/completions" \
 | Live Gemini adapter & gateway | [`gemini_live.json`](artifacts/live/providers/gemini_live.json), [`gemini_gateway_verification.json`](artifacts/live/gemini_gateway_verification.json) | **10 / 10** adapter + **12 / 12** HTTP gateway PASS |
 | Live Gemini pytest suite | `pytest tests/test_live_providers.py -m live -v` | **5 passed, 1 skipped** (`test_live_failover_both_directions` requires 2nd provider) |
 | Local + CI non-live tests | Local `pytest -m "not live"` (`95 passed, 5 skipped`) + CI `postgres-redis-integration` (`5 passed`) | **100 combined unique non-live passed, 0 failed** |
-| GitHub Actions CI | Run [`51532707221`](https://github.com/sameer727/tomato-ai-platform/actions/runs/51532707221) | **4 / 4 PASS** (`frontend-build`, `backend-tests`, `postgres-redis-integration`, `docker-compose-smoke`) |
+| GitHub Actions CI | Run [`51533437882`](https://github.com/sameer727/tomato-ai-platform/actions/runs/51533437882) | **4 / 4 PASS** (`frontend-build`, `backend-tests`, `postgres-redis-integration`, `docker-compose-smoke`) |
 | Admin UI browser sweep | `node apps/admin/scripts/verify-ui.mjs` | **54/54** overflow/encoding, **54/54** motion checks, 17/17 animated WebP assets, 0 console errors |
 | Encoding audit | `python scripts/fix_encoding.py` | `files repaired: 0 / residual: 0` |
 
@@ -247,19 +247,65 @@ curl -fsSN "$BASE/v1/chat/completions" \
 
 ---
 
+## Test Logins & Demo Accounts
+
+| Surface | Credentials / Access | Notes |
+| --- | --- | --- |
+| **Live Admin Console (Vercel)** | Open [tomato-ai-platform-59ya.vercel.app](https://tomato-ai-platform-59ya.vercel.app) — the demo password is displayed directly on the login card below `Environment: Live providers` | Driven by `SHOW_DEMO_PASSWORD_HINT=true` via `/api/admin/meta` (zero passwords committed to git). Disable and rotate after grading. |
+| **Local Simulator Admin Console** | `ADMIN_BOOTSTRAP_PASSWORD` in `.env` (dev bootstrap default: `tomato-admin-local`) | Rejected automatically when `APP_ENV=production`. |
+| **Gateway API Keys (Evaluator)** | `POST /api/eval/team` returns `{"api_key":"<new-key>"}` (when `TOMATO_EVAL_HOOKS=true`) | Isolated per-call team key, returned once with `Cache-Control: no-store`. |
+| **Refund Agent Customers & Orders** | `demo-A` (`TM-1042` eligible cancelled paid ₹349, `TM-1043` delivered ₹499, `TM-1044` already refunded ₹199, `TM-1046` unpaid ₹249) · `demo-B` (`TM-1045` cross-customer ₹799) | Synthetic mock data only. Tools: `get_order`, `check_refund_eligibility`, `create_support_ticket`; mutation requires `POST /api/agent/sessions/{id}/confirm`. |
+
+---
+
+## Feature Status (M1–M8, G1–G3, Bonus)
+
+| ID | Feature | Status | Notes |
+| --- | --- | --- | --- |
+| **M1** | OpenAI-compatible gateway, streaming, tools, 2 independent providers | **PARTIAL** (`PASS — LIVE`, 1 provider) | Live verified on `gemini` (2 distinct models); 2nd independent provider pending |
+| **M2** | Routing policies (`cheapest`/`fastest`/`best_quality`), retries, breaker, chaos | **PASS — SIMULATOR** | Full dual-direction chaos & breaker lifecycle tested; live single-provider chaos returns honest `503` |
+| **M3** | Per-key RPM, per-team token/INR budgets, atomic concurrency safety | **PASS — INTEGRATION** | 100-thread Postgres race & multi-replica Redis Lua RPM pass in CI |
+| **M4** | Semantic cache (MiniLM + `pgvector`), slot guards, tenant isolation | **PASS — INTEGRATION** | `pgvector` cosine + slot/tenant/TTL isolation tested in CI; Vercel uses `hash-384-fallback` |
+| **M5** | PII & Hindi/Devanagari redaction, blocked topics, 1× schema repair | **PASS — SIMULATOR** | Verified in outbound captures & live Vercel refund trace (`redactions: {"PHONE": 1}`) |
+| **M6** | Immutable prompt registry, 2×2 evals, promotion/rollback w/o redeploy | **PARTIAL** (`gemini-lite` 40/40, `gemini-flash` 8/40 paused) | Simulator 4×20 PASS; resume `eval_gem_80820d33` after `08:00 UTC` |
+| **M7** | Async trace pipeline (Redis Streams), dashboard metrics, recovery | **PASS — INTEGRATION** | `XADD→XREADGROUP→Postgres→XACK` in CI; `0` server drops across 2,496 benchmark traces |
+| **M8** | Refund agent through gateway only, confirmation, idempotency | **PASS — LIVE (1 provider)** | 5/5 local live + 3/3 Vercel live scenarios PASS (`RCPT-TM-1042-9B1AA1`, `3/3` linked traces) |
+| **G1** | Responsive 9-page admin UI + animated Tempo felt mascot | **PASS — INTEGRATION** | 54/54 overflow, 54/54 motion, 17 animated WebP assets, 0 console errors |
+| **G2** | 50 concurrent streams, p95 gateway overhead < 50 ms | **PARTIAL** | Clean SQLite 3/3 PASS; post-fix SQLite 2/5 PASS; CI Postgres+Redis `177–192 req/s`, p95 `127–340 ms` |
+| **G3** | Shadow traffic comparison w/ privacy & budget controls | **PARTIAL** (`PASS — SIMULATOR`) | Live candidate comparison awaits 2nd independent provider |
+| **B1** | Read-only MCP server (5 parameterized spend/ops tools) | **PASS — INTEGRATION** | `get_top_spending_teams`, `get_provider_error_rates`, `get_lowest_remaining_budgets`, `get_cache_hit_rate`, `get_model_latency_stats` |
+| **B2** | Sticky A/B routing & admin metrics | **PASS — SIMULATOR** | Deterministic SHA-256 session bucketing |
+| **B3** | Hindi & Devanagari PII redaction | **PASS — SIMULATOR** | Devanagari phone & Aadhaar redacted; order IDs preserved |
+
+Full details and evidence links in [`docs/REQUIREMENT_MATRIX.md`](docs/REQUIREMENT_MATRIX.md).
+
+---
+
 ## Remaining External Blockers
 
 1. **Second independent live provider:** Gemini-only mode is live (`2` distinct models), so `independent_provider_redundancy=false` and `assignment_provider_requirement_met=false` until a second independent provider key is added (`config/models.json` or `config/models.free_tier.json`).
 2. **Paused 2×2 live Gemini eval quota:** `48/80` completed (`32` remaining on `gemini-3-flash-preview`, capped at `5 RPM / 20 RPD`; resumes cleanly after `08:00 UTC`).
-3. **Persistent storage on Vercel:** Currently uses ephemeral `/tmp/tomato.db` + memory RPM; attach the team's Neon Free Postgres integration in Vercel Dashboard so `api/index.py` auto-switches to persistent PostgreSQL (or deploy full 11-service `compose.yaml` + `compose.prod.yaml` on a VM).
-4. **Assignment unlock timestamp:** Compare manually against repo `createdAt` (`2026-12-23T17:46:05Z`).
-5. **G3 live shadow traffic:** Simulator comparison complete; live comparison awaits a second independent provider.
+3. **Commit date spread:** `37` commits span **3 calendar days** (`2026-12-22` to `2026-12-24`), not 5 separate days (history is preserved faithfully without rewriting timestamps).
+4. **Persistent storage on Vercel:** Currently uses ephemeral `/tmp/tomato.db` + memory RPM; attach the team's Neon Free Postgres integration in Vercel Dashboard so `api/index.py` auto-switches to persistent PostgreSQL (or deploy full 11-service `compose.yaml` + `compose.prod.yaml` on a VM).
+5. **Assignment unlock timestamp:** Compare manually against repo `createdAt` (`2026-12-23T17:46:05Z`).
+6. **G3 live shadow traffic:** Simulator comparison complete; live comparison awaits a second independent provider.
+
+---
+
+## AI Usage Log
+
+This repository was developed with **Antigravity** (AI coding assistant) under developer direction and review:
+
+- **Scaffolding & implementation:** Service layout (`services/gateway`, `services/control`, `services/refund_agent`, `services/trace_worker`, `services/eval_worker`, `services/mcp_server`), PostgreSQL/`pgvector` migrations, quota-aware eval pacing, Vercel Services config (`api/index.py`, `vercel.json`), Docker Compose production overrides, and documentation.
+- **Debugging & optimization:** Diagnosed and fixed PostgreSQL `psycopg_pool` restart recovery (`AdminShutdown` retry loop), executor contention (`read=4` / `write=1`), 1-RTT Redis Lua RPM, per-model Gemini daily-quota pausing, `compose.prod.yaml` `ports: !override`, and `oracle-cloud-init.sh` venv/ownership handling.
+- **Independent verification (all claims backed by executed tool output):** GitHub Actions CI (`frontend-build`, `backend-tests`, `postgres-redis-integration`, `docker-compose-smoke`), local `pytest` suites, live Gemini HTTP/adapter/refund checks, external Vercel smoke checks (`14/14`), Playwright responsive & motion sweeps (`54/54` each), and secret-pattern scans across HEAD and git history.
+- **Human actions & disclosures:** Gemini API key supply/rotation, Vercel project/account ownership, Tempo Motion Kit assets, and final submission review. Skipped tests and single-provider limitations are kept explicitly separated from verified passes.
 
 ---
 
 ## Documentation Map
 
-- [Final submission](docs/FINAL_SUBMISSION.md) · [Requirement matrix](docs/REQUIREMENT_MATRIX.md) · [Final audit](docs/FINAL_AUDIT.md) · [Assignment brief](docs/assignment.md) · [Acceptance matrix](docs/acceptance.md)
+- [Architecture](ARCHITECTURE.md) · [Final submission](docs/FINAL_SUBMISSION.md) · [Requirement matrix](docs/REQUIREMENT_MATRIX.md) · [Final audit](docs/FINAL_AUDIT.md) · [Assignment brief](docs/assignment.md) · [Acceptance matrix](docs/acceptance.md)
 - [Deployment guide](docs/DEPLOYMENT_GUIDE.md) · [Evaluation report](docs/EVALUATION_REPORT.md) · [Performance report](docs/PERFORMANCE.md) · [Observability](docs/OBSERVABILITY.md)
 - [Circuit breaker & routing](docs/CIRCUIT_BREAKER.md) · [Semantic cache safety](docs/CACHE_SAFETY.md) · [Privacy & guardrails](docs/PRIVACY.md) · [Security](docs/SECURITY.md) · [Shadow report](docs/SHADOW_REPORT.md)
 - [Demo script](docs/DEMO_SCRIPT.md) · [Interview preparation](docs/INTERVIEW_PREPARATION.md) · [Architecture decisions](docs/decisions.md) · [Operations runbook](docs/operations.md)
