@@ -554,41 +554,32 @@ class TomatoDB:
     def tx(self) -> Iterator[Any]:
         if self.backend == "postgres":
             if self.pool is not None:
-                with self.pool.connection() as pg:
-                    try:
-                        pg.execute("BEGIN")
-                    except Exception:
-                        # Discard broken socket cleanly (pool validates on next checkout) and retry once.
+                # Retry through any stale idle sockets after a PostgreSQL restart (zero RTT when healthy).
+                pg = None
+                for _attempt in range(8):
+                    with self.pool.connection() as cand:
                         try:
-                            pg.close()
+                            cand.execute("BEGIN")
                         except Exception:
-                            pass
-                        with self.pool.connection() as pg2:
-                            pg2.execute("BEGIN")
-                            conn2 = PgConn(pg2)
                             try:
-                                yield conn2
-                                pg2.execute("COMMIT")
+                                cand.close()
                             except Exception:
-                                try:
-                                    if not getattr(pg2, "closed", False) and not getattr(pg2, "broken", False):
-                                        pg2.execute("ROLLBACK")
-                                except Exception:
-                                    pass
-                                raise
-                        return
-                    conn = PgConn(pg)
-                    try:
-                        yield conn
-                        pg.execute("COMMIT")
-                    except Exception:
+                                pass
+                            continue
+                        pg = cand
+                        conn = PgConn(pg)
                         try:
-                            if not getattr(pg, "closed", False) and not getattr(pg, "broken", False):
-                                pg.execute("ROLLBACK")
+                            yield conn
+                            pg.execute("COMMIT")
                         except Exception:
-                            pass
-                        raise
-                return
+                            try:
+                                if not getattr(pg, "closed", False) and not getattr(pg, "broken", False):
+                                    pg.execute("ROLLBACK")
+                            except Exception:
+                                pass
+                            raise
+                        return
+                raise RuntimeError("PostgreSQL pool could not acquire a live connection after restart retries.")
             with self._lock:
                 pg = self._ensure_pg()
                 try:
