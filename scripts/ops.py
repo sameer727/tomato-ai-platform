@@ -72,8 +72,15 @@ def cmd_check_ready(require_live: bool = False) -> int:
         print("NOT READY: Redis health check failed", file=sys.stderr)
         return 1
     if require_live and not ready["live_ready"]:
-        print("NOT READY: missing " + ", ".join(ready["missing_credentials"]), file=sys.stderr)
-        return 1
+        if settings.allow_single_provider_live and ready.get("live_operational"):
+            print(
+                "WARNING: single-provider live mode operational "
+                "(independent_provider_redundancy=false, assignment_provider_requirement_met=false).",
+                file=sys.stderr,
+            )
+        else:
+            print("NOT READY: missing " + ", ".join(ready["missing_credentials"]), file=sys.stderr)
+            return 1
     return 0
 
 

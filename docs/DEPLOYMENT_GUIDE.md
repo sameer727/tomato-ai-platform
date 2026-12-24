@@ -10,22 +10,38 @@ This project runs **11 services** (`postgres` with `pgvector`, `redis`, `gateway
 | **Hetzner Cloud CX23** | **~€5.99/mo** (excl. VAT) | x86 VPS, 20 TB egress | **Best low-cost predictable fit** — instant provisioning, root Docker Compose | Requires payment method |
 | **Koyeb / Fly.io / Render** | Not free for Compose + `pgvector` | Single-service PaaS | **Weak fit** for this 11-service Compose stack | No free native Docker Compose; Render free web sleeps after 15 min & free Postgres expires after 30 days; Fly.io requires a card deposit; Koyeb lacks standing free multi-container Compose |
 
-## Deploy Commands (on Ubuntu 22.04/24.04 VM with DNS `A` record pointing to VM)
+## Exact Signup / Minimum Action for $0 Public HTTPS Hosting (Oracle Cloud Always Free)
+
+No cloud hosting account is connected in this environment, so you need to perform these minimum account steps once (never purchase a paid plan):
+
+1. **Create / sign in to Oracle Cloud Always Free:** https://signup.cloud.oracle.com/ (existing accounts: https://cloud.oracle.com/).
+2. **Launch one Always Free VM:** *Compute → Instances → Create instance* → Ubuntu 22.04/24.04 → Shape `VM.Standard.A1.Flex` (Always Free: 2–4 OCPUs, 12–24 GB RAM) → download SSH key → optionally paste `infra/oracle-cloud-init.sh` under *Advanced options → Management → Cloud-init script*.
+3. **Allow HTTP/HTTPS ingress:** Open the instance's VCN **Subnet → Default Security List → Add Ingress Rules** for TCP `80` and TCP `443` from `0.0.0.0/0`.
+4. **No domain purchase needed for real HTTPS:** use `PUBLIC_DOMAIN=<VM-PUBLIC-IP-WITH-DASHES>.sslip.io` (for example `129-154-12-34.sslip.io`). Caddy automatically obtains a browser-trusted Let's Encrypt certificate for that hostname.
+5. **Deploy on the VM:**
 
 ```bash
-# 1. Install Docker Engine + Compose plugin, open TCP 80 and 443 in firewall
+# 1. Install Docker Engine + Compose plugin (skip if cloud-init already ran)
 curl -fsSL https://get.docker.com | sh
 git clone https://github.com/sameer727/tomato-ai-platform.git
 cd tomato-ai-platform
 
 # 2. Configure production .env (never commit .env!)
 cp .env.production.example .env
-# Edit .env: set strong KEY_HASH_PEPPER, ADMIN_SESSION_SECRET, ADMIN_BOOTSTRAP_PASSWORD,
-#   POSTGRES_PASSWORD, PUBLIC_DOMAIN, PUBLIC_BASE_URL, CORS_ALLOW_ORIGINS,
-#   MODEL_CATALOG_PATH, and your TWO independent provider API keys.
+# Set: PUBLIC_DOMAIN=<ip-with-dashes>.sslip.io, PUBLIC_BASE_URL=https://<PUBLIC_DOMAIN>,
+#      CORS_ALLOW_ORIGINS=https://<PUBLIC_DOMAIN>, strong KEY_HASH_PEPPER / ADMIN_SESSION_SECRET /
+#      ADMIN_BOOTSTRAP_PASSWORD / POSTGRES_PASSWORD, PROVIDER_MODE=live,
+#      ALLOW_SINGLE_PROVIDER_LIVE=true, MODEL_CATALOG_PATH=./config/models.gemini_only.json,
+#      GEMINI_API_KEY=<your-key>, and TOMATO_EVAL_HOOKS=true during controlled grading.
 
-# 3. Run reproducible deployment script (pre-flight check, Compose config, build, up, migrate, seed, readiness, optional smoke)
+# 3. Run reproducible deployment script (pre-flight check, Compose config, build, up, migrate, seed, readiness, smoke)
 bash scripts/deploy.sh
+```
+
+6. **Verify live public endpoints + refund agent from outside localhost:**
+```bash
+python3 scripts/evaluator_smoke.py https://<PUBLIC_DOMAIN> --json-out artifacts/evidence/prod_smoke.json
+LIVE_BASE_URL=https://<PUBLIC_DOMAIN> python3 scripts/verify_gemini_refund_live.py
 ```
 
 > **ARM64 compatibility note (Oracle Cloud ARM A1):** Python 3.12 (`python:3.12-slim`), `pgvector/pgvector:pg16`, `redis:7-alpine`, `caddy:2-alpine`, `psycopg[binary]`, `redis`, `pgvector`, and `fastembed`/`onnxruntime` publish `linux/arm64` wheels/images. However, **this stack has been CI-verified on `linux/amd64` only** (no ARM64 build was executed here). If `fastembed` build/runtime hits an ARM64 issue, set `COMPOSE_EMBEDDING_BACKEND=hash-384-fallback` temporarily while investigating, or use an x86 VPS such as Hetzner CX23.

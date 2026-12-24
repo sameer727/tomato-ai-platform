@@ -23,6 +23,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Verify Tomato AI Platform evaluator contract.")
     parser.add_argument("base_url", help="Gateway/edge base URL (local or deployed).")
     parser.add_argument("--json-out", default="", help="Optional path to write machine-readable JSON report.")
+    parser.add_argument("--allow-single-provider", action="store_true", help="Allow single-provider live verification (honestly reports no failover redundancy).")
     args = parser.parse_args(argv)
 
     base = args.base_url.rstrip("/")
@@ -78,7 +79,7 @@ def main(argv: list[str] | None = None) -> int:
 
     info = record("eval_providers_envelope", lambda: call("/api/eval/providers")[0])
     names: list[str] = info["providers"]
-    assert set(info) == {"providers"} and len(set(names)) >= 2
+    assert set(info) == {"providers"} and len(set(names)) >= (1 if args.allow_single_provider else 2)
 
     key = record("eval_team_empty_body", lambda: team())
     record("missing_auth_401", lambda: call(chat, prompt(), expect=401))
@@ -98,13 +99,28 @@ def main(argv: list[str] | None = None) -> int:
     auto_meta = record("chat_auto_json", _chat_auto)
 
     chaos_results: dict[str, str] = {}
-    for name in names:
-        def _chaos(target: str = name) -> str:
+    if len(set(names)) >= 2:
+        for name in names:
+            def _chaos(target: str = name) -> str:
+                body = prompt("unrecognized-model-test")
+                body.update(stream=True, stream_options={"include_usage": True})
+                events, h = call(chat, body, key, chaos=target)
+                assert h["X-Tomato-Provider"] in names and h["X-Tomato-Provider"] != target
+                assert h["X-Tomato-Cache"] == "bypass"
+                assert all(e["object"] == "chat.completion.chunk" for e in events)
+                choices = [c for e in events for c in e["choices"]]
+                assert any(c["delta"].get("content") for c in choices)
+                assert choices[-1]["finish_reason"] == "stop"
+                assert events[-1]["choices"] == [] and events[-1]["usage"]["total_tokens"] > 0
+                return str(h["X-Tomato-Provider"])
+
+            chaos_results[name] = record(f"chaos_stream_fail_{name}", _chaos)
+    else:
+        def _single_stream() -> str:
             body = prompt("unrecognized-model-test")
             body.update(stream=True, stream_options={"include_usage": True})
-            events, h = call(chat, body, key, chaos=target)
-            assert h["X-Tomato-Provider"] in names and h["X-Tomato-Provider"] != target
-            assert h["X-Tomato-Cache"] == "bypass"
+            events, h = call(chat, body, key)
+            assert h["X-Tomato-Provider"] in names
             assert all(e["object"] == "chat.completion.chunk" for e in events)
             choices = [c for e in events for c in e["choices"]]
             assert any(c["delta"].get("content") for c in choices)
@@ -112,7 +128,14 @@ def main(argv: list[str] | None = None) -> int:
             assert events[-1]["choices"] == [] and events[-1]["usage"]["total_tokens"] > 0
             return str(h["X-Tomato-Provider"])
 
-        chaos_results[name] = record(f"chaos_stream_fail_{name}", _chaos)
+        def _single_chaos_503() -> str:
+            target = names[0]
+            err, _ = call(chat, prompt("auto"), key, chaos=target, expect=503)
+            assert err["error"]["code"] == "providers_unavailable"
+            return "honest_503_no_backup_provider"
+
+        record("stream_unknown_model_single_provider", _single_stream)
+        chaos_results[names[0]] = record(f"chaos_single_provider_503_{names[0]}", _single_chaos_503)
 
     def _rpm() -> None:
         limited = team(rpm=1)
@@ -137,6 +160,7 @@ def main(argv: list[str] | None = None) -> int:
         "timestamp_utc": datetime.now(timezone.utc).isoformat(),
         "base_url": base,
         "providers": names,
+        "independent_provider_redundancy": len(set(names)) >= 2,
         "auto_chat": auto_meta,
         "chaos_failover": chaos_results,
         "checks_passed": sum(1 for c in checks if c["status"] == "PASS"),

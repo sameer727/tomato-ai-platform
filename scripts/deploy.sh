@@ -43,9 +43,14 @@ for i in $(seq 1 30); do
 done
 
 EVAL_HOOKS="$(grep -E '^TOMATO_EVAL_HOOKS=' .env | cut -d= -f2- | tr -d '\r' || true)"
+SINGLE_PROV="$(grep -E '^ALLOW_SINGLE_PROVIDER_LIVE=' .env | cut -d= -f2- | tr -d '\r' || true)"
 if [[ "${EVAL_HOOKS,,}" == "true" ]]; then
-  echo "==> 7. Running evaluator smoke test against ${BASE_URL}"
-  python3 scripts/evaluator_smoke.py "${BASE_URL}" --json-out artifacts/evidence/prod_smoke.json
+  SMOKE_FLAGS=""
+  if [[ "${SINGLE_PROV,,}" == "true" ]]; then
+    SMOKE_FLAGS="--allow-single-provider"
+  fi
+  echo "==> 7. Running evaluator smoke test against ${BASE_URL} ${SMOKE_FLAGS}"
+  python3 scripts/evaluator_smoke.py "${BASE_URL}" ${SMOKE_FLAGS} --json-out artifacts/evidence/prod_smoke.json
 else
   echo "==> 7. Skipping evaluator smoke test (TOMATO_EVAL_HOOKS is false)."
 fi
