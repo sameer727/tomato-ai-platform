@@ -270,4 +270,13 @@ Feature-specific evidence already in automated suites:
 - **Genuine recovery defect fixed (`23a5b4b`)**: after PostgreSQL restarted, the control service held a dead psycopg connection and returned HTTP 500 on `/api/eval/team` (`psycopg.errors.AdminShutdown`). `TomatoDB` now detects closed/broken sockets, reconnects once on `BEGIN`/read preflight failure, and the Compose restart-recovery sequence passes.
 - **Ops command fix (`7e0a7f1`)**: `docker compose run --rm ops python -m scripts.ops <command>` is supported explicitly (removed reliance on async/ignored entrypoint behavior).
 - **Evidence**: `artifacts/evidence/ci_run_51411086425.json`.
-- Remaining blockers unchanged: live OpenAI/Anthropic keys (no official keys configured; FreePi is optional shared-account only), external HTTPS hosting/TLS, assignment unlock timestamp.
+## 14. CI run `51521246348` addendum (Postgres+Redis benchmark & Gemini-only prod config)
+
+- **CI run [`51521246348`](https://github.com/sameer727/tomato-ai-platform/actions/runs/51521246348) PASSED all 4 jobs on commit `4f32d9c`**:
+  - `frontend-build`: **PASS** (19s)
+  - `backend-tests`: **PASS** — `94 passed, 15 skipped` (10.51s)
+  - `postgres-redis-integration`: **PASS** (46s) — `5 passed` + 50-stream simulator load benchmark
+  - `docker-compose-smoke`: **PASS** (1m42s) — validated merged `compose.yaml` + `compose.prod.yaml` for both `models.free_tier.json` and Gemini-only `models.gemini_only.json` (`ALLOW_SINGLE_PROVIDER_LIVE=true`, `EVAL_*` env propagation), 11-service startup, 14-check smoke, `restart gateway postgres` recovery, re-smoke.
+- **CI PostgreSQL + Redis 50-stream simulator benchmark (`artifacts/load/ci_pg_redis_51521246348/ci_postgres_redis.json`)**: `500/500` completed, `0` errors, **`149.99 req/s`**, `3.333s` elapsed, `500/500` traces via Redis Streams→Postgres; client TTFT `p50=157.1 ms / p95=717.72 ms`; first-content server overhead `p50=39.65 ms / p95=168.28 ms / p99=210.18 ms`; full-stream overhead `p50=37.05 ms / p95=162.69 ms / p99=204.95 ms` (**`MISS`** `<50 ms`). Bottleneck identified honestly: single `psycopg` connection + per-read `SELECT 1` preflight + shared 4-vCPU CI runner.
+- Remaining external blockers: 2nd independent live provider (`independent_provider_redundancy=false`, `assignment_provider_requirement_met=false`), `gemini-3-flash-preview` `20 RPD` free-tier reset (`08:00 UTC`) to resume `eval_gem_80820d33`, external HTTPS VM/DNS/TLS provisioning, assignment unlock timestamp comparison.
+
