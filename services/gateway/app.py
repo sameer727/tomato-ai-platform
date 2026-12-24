@@ -108,11 +108,16 @@ def get_http_client() -> httpx.AsyncClient:
     return _http_client
 
 
-# SQLite writes serialize on one worker; PostgreSQL uses a bounded pool for real concurrency.
-_db_executor = ThreadPoolExecutor(
-    max_workers=8 if os.getenv("STORAGE_BACKEND") == "postgres" else 1,
-    thread_name_prefix="gateway-db",
-)
+# Separate executors so fast auth/route reads never wait behind hot-row budget writes.
+# Single write worker per replica avoids piling 32+ threads onto one budget_periods row lock.
+_db_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="gateway-db-w")
+_read_executor = ThreadPoolExecutor(max_workers=4, thread_name_prefix="gateway-db-r")
+
+
+async def run_blocking_read(fn: Callable[..., T], *args: Any, **kwargs: Any) -> T:
+    """Run a blocking read-only lookup off the event loop without contending with writes."""
+    loop = asyncio.get_running_loop()
+    return await loop.run_in_executor(_read_executor, functools.partial(fn, *args, **kwargs))
 
 
 async def run_blocking(fn: Callable[..., T], *args: Any, **kwargs: Any) -> T:
@@ -460,7 +465,7 @@ def create_gateway_app() -> FastAPI:
             # A single indexed SQLite read (~0.05 ms) avoids a thread-pool round trip
             # on the admission path; writes still run on the dedicated DB executor.
             if db.backend == "postgres":
-                key_row, team_row, routing = await run_blocking(
+                key_row, team_row, routing = await run_blocking_read(
                     _authenticate_and_route,
                     db,
                     request.headers.get("Authorization"),

@@ -465,14 +465,13 @@ class TomatoDB:
                 from psycopg_pool import ConnectionPool  # type: ignore[import-not-found]
 
                 pool_min = max(1, int(os.getenv("PG_POOL_MIN_SIZE", "2")))
-                pool_max = max(pool_min, int(os.getenv("PG_POOL_MAX_SIZE", "12")))
+                pool_max = max(pool_min, int(os.getenv("PG_POOL_MAX_SIZE", "6")))
                 self.pool = ConnectionPool(
                     settings.database_url,
                     min_size=pool_min,
                     max_size=pool_max,
                     timeout=10.0,
                     kwargs={"autocommit": True, "connect_timeout": 10},
-                    check=ConnectionPool.check_connection,
                     open=True,
                 )
             except ImportError:
