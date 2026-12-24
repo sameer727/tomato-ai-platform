@@ -34,7 +34,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-load_dotenv(override=True)
+load_dotenv(override=False)
 
 BASE = os.getenv("LIVE_BASE_URL", "http://127.0.0.1:8090").rstrip("/")
 ADMIN_PW = os.getenv("ADMIN_BOOTSTRAP_PASSWORD", "tomato-admin-local")

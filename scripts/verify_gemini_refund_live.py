@@ -19,7 +19,7 @@ import httpx
 from dotenv import load_dotenv
 
 ROOT = Path(__file__).resolve().parents[1]
-load_dotenv(override=True)
+load_dotenv(override=False)
 BASE = os.getenv("LIVE_BASE_URL", "http://127.0.0.1:8090").rstrip("/")
 
 

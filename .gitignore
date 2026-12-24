@@ -3,6 +3,7 @@ __pycache__/
 *.py[cod]
 *$py.class
 .venv/
+.venv-verify/
 venv/
 .pytest_cache/
 .mypy_cache/
@@ -22,6 +23,7 @@ apps/admin/.vite/
 .env.*.local
 *.local.json
 data/
+backups/
 *.db
 *.db-wal
 *.db-shm

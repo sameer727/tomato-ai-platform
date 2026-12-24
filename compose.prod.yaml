@@ -4,7 +4,8 @@
 
 services:
   edge:
-    ports:
+    # !reset replaces compose.yaml's dev port 8080 so ONLY 80/443 are exposed in production.
+    ports: !reset
       - "80:80"
       - "443:443"
     environment:

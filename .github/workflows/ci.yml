@@ -129,6 +129,10 @@ jobs:
               assert actual == "./config/models.free_tier.json", f"{svc} wrong catalog: {actual}"
           assert "ports" not in cfg["services"]["postgres"], "postgres must not expose host ports"
           assert "ports" not in cfg["services"]["redis"], "redis must not expose host ports"
+          assert "ports" not in cfg["services"]["gateway"], "gateway must not expose host ports in prod"
+          assert "ports" not in cfg["services"]["simulator"], "simulator must not expose host ports in prod"
+          edge_ports = {int(p["published"]) for p in cfg["services"]["edge"].get("ports", [])}
+          assert edge_ports == {80, 443}, f"prod edge must expose ONLY 80/443, got {edge_ports}"
           assert "appendonly" in " ".join(cfg["services"]["redis"].get("command", [])), "redis AOF must be enabled in prod"
           gem = json.load(open("/tmp/merged_prod_gemini.json"))
           for svc in ("gateway", "control", "eval_worker", "ops"):
@@ -139,8 +143,9 @@ jobs:
               env = gem["services"][svc]["environment"]
               for k in ("EVAL_RPM", "EVAL_CONCURRENCY", "EVAL_MAX_RETRIES", "EVAL_RETRY_BASE_SECONDS"):
                   assert k in env, f"{svc} missing {k}"
-          print("Prod Compose config checks (free_tier + gemini_only) PASSED")
+          print("Prod Compose config checks (free_tier + gemini_only + ports={80,443}) PASSED")
           PY
+          bash -n infra/oracle-cloud-init.sh scripts/deploy.sh scripts/status.sh scripts/backup.sh scripts/restore.sh scripts/update.sh
       - run: docker compose build
       - name: Verify all catalog profiles are baked into Docker image
         run: |

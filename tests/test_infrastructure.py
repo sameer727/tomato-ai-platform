@@ -332,3 +332,27 @@ def test_gemini_only_single_provider_mode_readiness_indicators():
     assert lr["assignment_provider_requirement_met"] is False
     warns = s_single.validate_startup()
     assert any("ALLOW_SINGLE_PROVIDER_LIVE=true" in w for w in warns)
+
+
+def test_deployment_scripts_use_isolated_venv_and_preserve_cli_env():
+    ver_reqs = (ROOT / "requirements-verification.txt").read_text(encoding="utf-8")
+    for pkg in ("httpx", "python-dotenv", "pydantic"):
+        assert pkg in ver_reqs, f"missing {pkg} in requirements-verification.txt"
+
+    cloud_init = (ROOT / "infra" / "oracle-cloud-init.sh").read_text(encoding="utf-8")
+    assert "python3-venv" in cloud_init
+    assert ".venv-verify" in cloud_init
+    assert "requirements-verification.txt" in cloud_init
+
+    deploy_sh = (ROOT / "scripts" / "deploy.sh").read_text(encoding="utf-8")
+    assert ".venv-verify/bin/python" in deploy_sh
+    assert "requirements-verification.txt" in deploy_sh
+    assert "--allow-single-provider" in deploy_sh
+
+    prod_compose = (ROOT / "compose.prod.yaml").read_text(encoding="utf-8")
+    assert "ports: !reset" in prod_compose
+
+    for script_name in ("verify_gemini_refund_live.py", "verify_gemini_gateway_live.py"):
+        src = (ROOT / "scripts" / script_name).read_text(encoding="utf-8")
+        assert "load_dotenv(override=False)" in src, f"{script_name} must not override CLI LIVE_BASE_URL"
+        assert "load_dotenv(override=True)" not in src

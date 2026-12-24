@@ -1,0 +1,5 @@
+# Minimal isolated dependencies for host-side deployment & verification scripts
+# (scripts/production_check.py, scripts/evaluator_smoke.py, scripts/verify_gemini_refund_live.py)
+httpx>=0.27.0
+python-dotenv>=1.0.0
+pydantic>=2.7.0
