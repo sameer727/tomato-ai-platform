@@ -10,6 +10,7 @@ export interface Meta {
   shadow_enabled: boolean;
   live_readiness: { live_ready: boolean; missing_credentials: string[] };
   models: { alias: string; provider: string; upstream_id: string; mode: string }[];
+  demo_admin_password?: string;
 }
 
 export interface Metrics {

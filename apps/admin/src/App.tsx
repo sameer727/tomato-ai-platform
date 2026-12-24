@@ -349,6 +349,11 @@ export default function App() {
                 Environment:{" "}
                 {meta ? (meta.provider_mode === "live" ? "Live providers" : "Simulated upstreams") : "loading…"}
               </p>
+              {meta?.demo_admin_password && (
+                <p className="card__hint" data-demo-password>
+                  Demo password: <code>{meta.demo_admin_password}</code>
+                </p>
+              )}
             </form>
           </div>
         </section>

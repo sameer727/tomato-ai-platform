@@ -230,7 +230,7 @@ def create_control_app() -> FastAPI:
     @app.get("/api/admin/meta")
     async def admin_meta():
         settings = get_settings()
-        return {
+        payload = {
             "provider_mode": settings.provider_mode,
             "providers": _resolve_active_providers(settings),
             "eval_hooks": settings.tomato_eval_hooks,
@@ -240,6 +240,9 @@ def create_control_app() -> FastAPI:
             "live_readiness": settings.live_readiness(),
             "models": [m.model_dump() for m in get_active_models(settings)],
         }
+        if settings.show_demo_password_hint and settings.admin_bootstrap_password:
+            payload["demo_admin_password"] = settings.admin_bootstrap_password
+        return payload
 
     # ── Teams & Keys ──────────────────────────────────────────────────────────
 

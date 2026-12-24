@@ -60,6 +60,9 @@ class Settings(BaseModel):
     allow_single_provider_live: bool = Field(
         default_factory=lambda: os.getenv("ALLOW_SINGLE_PROVIDER_LIVE", "false").lower() in ("1", "true", "yes")
     )
+    show_demo_password_hint: bool = Field(
+        default_factory=lambda: os.getenv("SHOW_DEMO_PASSWORD_HINT", "false").lower() in ("1", "true", "yes")
+    )
     public_base_url: str = Field(default_factory=lambda: os.getenv("PUBLIC_BASE_URL", "http://localhost:8080"))
     internal_gateway_url: str = Field(
         default_factory=lambda: os.getenv("INTERNAL_GATEWAY_URL", "http://localhost:8080/v1")
