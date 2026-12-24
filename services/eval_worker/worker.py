@@ -201,8 +201,8 @@ async def run_eval_job(
     pacer = _SharedQuotaPacer(effective_rpm)
     sem = asyncio.Semaphore(effective_concurrency)
     progress_lock = asyncio.Lock()
-    pause_event = asyncio.Event()
-    pause_reason: list[str] = []
+    blocked_models: dict[str, str] = {}
+    provider_wide_blocked = asyncio.Event()
     completed_count = len(succeeded_keys)
 
     from services.internal_client import internal_client
@@ -211,7 +211,7 @@ async def run_eval_job(
 
         async def _execute_case(ver_num: int, model_alias: str, case: dict[str, Any]) -> None:
             nonlocal completed_count
-            if pause_event.is_set():
+            if provider_wide_blocked.is_set() or model_alias in blocked_models:
                 return
             bucket = _resolve_quota_bucket(model_alias, settings)
             ver = ver_rows.get(ver_num)
@@ -221,7 +221,7 @@ async def run_eval_job(
                 sys_prompt = sys_prompt.replace(f"{{{{{k}}}}}", str(v))
 
             async with sem:
-                if pause_event.is_set():
+                if provider_wide_blocked.is_set() or model_alias in blocked_models:
                     return
                 predicted: str | None = None
                 failed = False
@@ -232,10 +232,10 @@ async def run_eval_job(
                 lat_ms = 0.0
 
                 for attempt in range(effective_retries + 1):
-                    if pause_event.is_set():
+                    if provider_wide_blocked.is_set() or model_alias in blocked_models:
                         return
                     await pacer.wait_turn(bucket)
-                    if pause_event.is_set():
+                    if provider_wide_blocked.is_set() or model_alias in blocked_models:
                         return
                     t0 = time.monotonic()
                     retry_wait: float | None = None
@@ -275,9 +275,13 @@ async def run_eval_job(
                         error_kind, retryable = _classify_http_failure(resp.status_code, body_snippet, retry_after)
                         failed = True
                         if error_kind == "daily_quota":
-                            if not pause_event.is_set():
-                                pause_reason.append(f"daily_quota_exhausted:{model_alias}:retry_after={retry_after}")
-                                pause_event.set()
+                            reason = f"daily_quota_exhausted:{model_alias}:retry_after={retry_after}"
+                            blocked_models.setdefault(model_alias, reason)
+                            # Pause only this model when quota is per-model; stop whole job if provider-wide.
+                            lowered_body = body_snippet.lower()
+                            if any(tok in lowered_body for tok in ("billing", "account suspended", "provider_wide")):
+                                provider_wide_blocked.set()
+                            print(f"[eval] pausing model={model_alias} reason={reason}", flush=True)
                             break
                         if retryable and attempt < effective_retries:
                             backoff = effective_base * (2**attempt) + random.uniform(0.0, 1.0)
@@ -357,14 +361,16 @@ async def run_eval_job(
 
         if effective_concurrency == 1:
             for ver_num, model_alias, case in pending_tasks:
-                if pause_event.is_set():
+                if provider_wide_blocked.is_set():
                     break
+                if model_alias in blocked_models:
+                    continue
                 await _execute_case(ver_num, model_alias, case)
         else:
             await asyncio.gather(*[_execute_case(v, m, c) for v, m, c in pending_tasks])
 
-    final_status = "paused" if pause_event.is_set() else "completed"
-    err_msg = pause_reason[0] if pause_reason else None
+    final_status = "paused" if (blocked_models or provider_wide_blocked.is_set()) else "completed"
+    err_msg = "; ".join(blocked_models.values()) if blocked_models else None
     with db.tx() as conn:
         conn.execute(
             "UPDATE eval_runs SET status = ?, completed_cases = ?, error_message = ?, updated_at = ? WHERE id = ?",

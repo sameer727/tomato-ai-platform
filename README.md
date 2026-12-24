@@ -169,7 +169,7 @@ curl -fsSN http://127.0.0.1:8080/v1/chat/completions \
 | v1 | `gemini-lite` (`gemini-3.1-flash-lite`) | 20 / 20 (100%) | **20 / 20 (100.0%)** | 0 | 862.0 / 6,582.0 | **612** | ₹0.00 |
 | v2 | `gemini-lite` (`gemini-3.1-flash-lite`) | 20 / 20 (100%) | **20 / 20 (100.0%)** | 0 | 920.3 / 10,971.5 | 1,325 | ₹0.00 |
 
-- Prompt v1 and v2 tied at **40/40 (100.0%)** on `ds_support_triage_v1`, while v1 used **53.8% fewer tokens** (`612` vs `1,325`).
+- **Provisional prompt recommendation**: **Prompt V1** is the current preferred candidate based on the completed 40-case single-model `gemini-3.1-flash-lite` dataset — tied accuracy (**`20/20 = 100.0%`** vs `20/20`), **53.8% fewer tokens** (`612` vs `1,325`), lower `p50` (`862.0 ms` vs `920.3 ms`), and lower `p95` (`6,582.0 ms` vs `10,971.5 ms`). **Keep this provisional** until the paused 2×2 matrix (`eval_gem_80820d33`) completes across both models; do **not** merge the separate 1×2 run into the 2×2 matrix.
 
 **B. Paused resumable 2×2 matrix — `eval_gem_80820d33` ([live_gemini_eval.json](artifacts/evals/live_gemini_eval.json), 5 RPM, shared `provider:gemini` bucket):**
 
@@ -201,7 +201,7 @@ Per-stage uncontended admission micro-profile: **0.366 ms** (`auth+route` 0.100 
 | 5 | 500 / 500 | 0 | 62.98 req/s | 11.03 / **47.58** / 76.19 ms | 10.32 / **46.29** / 75.50 ms | 500/500 | **PASS** |
 
 - **Trace reconciliation ([trace_reconciliation.json](artifacts/evidence/trace_reconciliation.json))**: 2,496 / 2,496 requests that received `X-Request-Id` were persisted (**0 server drops**). The 4 missing entries in Run 1 were client-side `ReadTimeout` errors before response headers arrived (`request_id=None`).
-- **CI PostgreSQL + Redis 50-stream simulator benchmark ([ci_postgres_redis.json](artifacts/load/ci_pg_redis_51521246348/ci_postgres_redis.json), run [`51521246348`](https://github.com/sameer727/tomato-ai-platform/actions/runs/51521246348), 4-vCPU `ubuntu-latest`, 4 workers, `sim_delay_ms=80`)**: **500 / 500 completed, 0 errors, `149.99 req/s`, `3.333s` elapsed, `500/500` Redis Streams→PostgreSQL traces**; client TTFT `p50=157.1 ms / p95=717.72 ms`; first-content server overhead **`p50=39.65 ms / p95=168.28 ms / p99=210.18 ms`**; full-stream overhead **`p50=37.05 ms / p95=162.69 ms / p99=204.95 ms`** (**`MISS`** `<50 ms`, reflecting single `psycopg` connection + `SELECT 1` read preflight + shared CI runner CPU).
+- **CI PostgreSQL + Redis 50-stream simulator benchmark ([ci_postgres_redis.json](artifacts/load/ci_pg_redis_51521246348/ci_postgres_redis.json), run [`51521246348`](https://github.com/sameer727/tomato-ai-platform/actions/runs/51521246348), 4-vCPU `ubuntu-latest`, 4 workers, `sim_delay_ms=80`)**: **500 / 500 completed, 0 errors, `149.99 req/s`, `3.333s` elapsed, `500/500` Redis Streams→PostgreSQL traces**; client TTFT `p50=157.1 ms / p95=717.72 ms`; first-content server overhead **`p50=39.65 ms / p95=168.28 ms / p99=210.18 ms`**; full-stream overhead **`p50=37.05 ms / p95=162.69 ms / p99=204.95 ms`** (**`MISS`** `<50 ms`, before pooling/1-RTT Redis optimization).
 - **Honest verdict**: 2/5 post-fix SQLite runs passed `< 50 ms` (3/5 missed) due to cross-process SQLite `BEGIN IMMEDIATE` WAL lock contention on Windows; the earlier clean-SQLite 3-run baseline (`artifacts/load/baseline_sqlite/`) passed 3/3 (p95 37.54–44.28 ms); the CI Postgres+Redis run achieved 3–4× higher throughput (`149.99 req/s`, 0 errors, 500/500 traces) but missed `<50 ms` p95 (`168.28 ms`). Full profiling notes in [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
 
 ### Signature Refund Demo (simulator)

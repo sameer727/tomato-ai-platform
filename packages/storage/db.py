@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import random
 import re
 import sqlite3
@@ -459,7 +460,23 @@ class TomatoDB:
 
             self.path = settings.database_url
             self._conn = None
-            self._pg = psycopg.connect(settings.database_url, autocommit=True, connect_timeout=10)
+            self._pg = None
+            try:
+                from psycopg_pool import ConnectionPool  # type: ignore[import-not-found]
+
+                pool_min = max(1, int(os.getenv("PG_POOL_MIN_SIZE", "2")))
+                pool_max = max(pool_min, int(os.getenv("PG_POOL_MAX_SIZE", "12")))
+                self.pool = ConnectionPool(
+                    settings.database_url,
+                    min_size=pool_min,
+                    max_size=pool_max,
+                    timeout=10.0,
+                    kwargs={"autocommit": True, "connect_timeout": 10},
+                    check=ConnectionPool.check_connection,
+                    open=True,
+                )
+            except ImportError:
+                self._pg = psycopg.connect(settings.database_url, autocommit=True, connect_timeout=10)
             self.migrate()
         else:
             self.path = path or settings.sqlite_path
@@ -501,7 +518,12 @@ class TomatoDB:
         with self._lock:
             if self.backend == "postgres":
                 migration = Path(__file__).resolve().parents[2] / "db" / "migrations" / "001_postgres_pgvector.sql"
-                PgConn(self._pg).executescript(migration.read_text(encoding="utf-8"))
+                sql_text = migration.read_text(encoding="utf-8")
+                if self.pool is not None:
+                    with self.pool.connection() as pg:
+                        PgConn(pg).executescript(sql_text)
+                else:
+                    PgConn(self._ensure_pg()).executescript(sql_text)
                 return
             deadline = time.monotonic() + 15.0
             while True:
@@ -532,6 +554,42 @@ class TomatoDB:
     @contextmanager
     def tx(self) -> Iterator[Any]:
         if self.backend == "postgres":
+            if self.pool is not None:
+                with self.pool.connection() as pg:
+                    try:
+                        pg.execute("BEGIN")
+                    except Exception:
+                        # Discard broken socket cleanly (pool validates on next checkout) and retry once.
+                        try:
+                            pg.close()
+                        except Exception:
+                            pass
+                        with self.pool.connection() as pg2:
+                            pg2.execute("BEGIN")
+                            conn2 = PgConn(pg2)
+                            try:
+                                yield conn2
+                                pg2.execute("COMMIT")
+                            except Exception:
+                                try:
+                                    if not getattr(pg2, "closed", False) and not getattr(pg2, "broken", False):
+                                        pg2.execute("ROLLBACK")
+                                except Exception:
+                                    pass
+                                raise
+                        return
+                    conn = PgConn(pg)
+                    try:
+                        yield conn
+                        pg.execute("COMMIT")
+                    except Exception:
+                        try:
+                            if not getattr(pg, "closed", False) and not getattr(pg, "broken", False):
+                                pg.execute("ROLLBACK")
+                        except Exception:
+                            pass
+                        raise
+                return
             with self._lock:
                 pg = self._ensure_pg()
                 try:
@@ -580,15 +638,14 @@ class TomatoDB:
     @contextmanager
     def read(self) -> Iterator[Any]:
         if self.backend == "postgres":
+            if self.pool is not None:
+                # Pooled checkout validates connection health when needed — no extra SELECT 1 per read!
+                with self.pool.connection() as pg:
+                    yield PgConn(pg)
+                return
             with self._lock:
                 pg = self._ensure_pg()
-                try:
-                    pg.execute("SELECT 1").fetchone()
-                except Exception:
-                    try:
-                        pg.close()
-                    except Exception:
-                        pass
+                if getattr(pg, "closed", False) or getattr(pg, "broken", False):
                     self._pg = None
                     pg = self._ensure_pg()
                 yield PgConn(pg)
@@ -671,7 +728,10 @@ class TomatoDB:
     def close(self) -> None:
         with self._lock:
             if self.backend == "postgres":
-                self._pg.close()
+                if self.pool is not None:
+                    self.pool.close()
+                elif self._pg is not None:
+                    self._pg.close()
             else:
                 for conn in list(getattr(self, "_connections", [])):
                     try:

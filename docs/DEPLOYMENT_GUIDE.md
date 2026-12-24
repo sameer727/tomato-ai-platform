@@ -6,9 +6,9 @@ This project runs **11 services** (`postgres` with `pgvector`, `redis`, `gateway
 
 | Option | Cost | Specs | Fit | Caveats |
 | --- | --- | --- | --- | --- |
-| **Oracle Cloud Always Free (ARM A1)** | **$0/mo** | Up to 4 OCPUs, 24 GB RAM, 200 GB block volume | **Best free fit** — ARM64 supports `pgvector/pgvector:pg16`, Redis, Caddy, FastAPI, MiniLM | Account signup & regional ARM capacity can take retries; idle reclamation avoided by PAYG upgrade while staying inside free quota |
+| **Oracle Cloud Always Free (ARM A1)** | **$0/mo** | Up to 4 OCPUs, 24 GB RAM, 200 GB block volume | **Only $0 24/7 fit** — root Linux VPS runs all 11 Docker Compose services + `pgvector/pgvector:pg16` + Redis + Caddy | Signup & regional ARM capacity can require retries |
 | **Hetzner Cloud CX23** | **~€5.99/mo** (excl. VAT) | x86 VPS, 20 TB egress | **Best low-cost predictable fit** — instant provisioning, root Docker Compose | Requires payment method |
-| **Railway / Fly.io / Render** | ~$2–$5+/mo | Managed PaaS | Weak fit for this 11-service Compose stack | Ephemeral/paid `pgvector` DBs, SSE proxy timeouts, limited native Compose |
+| **Koyeb / Fly.io / Render** | Not free for Compose + `pgvector` | Single-service PaaS | **Weak fit** for this 11-service Compose stack | No free native Docker Compose; Render free web sleeps after 15 min & free Postgres expires after 30 days; Fly.io requires a card deposit; Koyeb lacks standing free multi-container Compose |
 
 ## Deploy Commands (on Ubuntu 22.04/24.04 VM with DNS `A` record pointing to VM)
 

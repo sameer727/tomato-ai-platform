@@ -67,12 +67,12 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install -r requirements.txt psycopg[binary] redis pgvector
+      - run: pip install -r requirements.txt psycopg[binary] psycopg-pool redis pgvector
       - run: python -m scripts.ops migrate
       - run: python -m scripts.ops seed
       - run: python -m scripts.ops check-ready
       - run: python -m pytest tests/test_postgres_redis_integration.py -v
-      - name: Run 50-stream simulator load benchmark against PostgreSQL + Redis
+      - name: Run 3x 50-stream simulator load benchmarks against PostgreSQL + Redis
         run: |
           uvicorn services.simulator.app:app --host 127.0.0.1 --port 8005 --log-level warning &
           SIM_PID=$!
@@ -87,19 +87,22 @@ jobs:
             fi
             sleep 1
           done
-          python scripts/load_test.py http://127.0.0.1:8080 \
-            --requests 500 --concurrency 50 --sim-delay-ms 80 \
-            --admin-password ci-admin \
-            --out artifacts/load/ci_postgres_redis.json \
-            --samples-out artifacts/load/ci_postgres_redis_samples.json || true
-          cat artifacts/load/ci_postgres_redis.json || true
+          for run in 1 2 3; do
+            echo "=== CI PG+Redis Benchmark Run ${run} ==="
+            python scripts/load_test.py http://127.0.0.1:8080 \
+              --requests 500 --concurrency 50 --sim-delay-ms 80 \
+              --admin-password ci-admin \
+              --out artifacts/load/ci_postgres_redis_run${run}.json \
+              --samples-out artifacts/load/ci_postgres_redis_run${run}_samples.json || true
+            cat artifacts/load/ci_postgres_redis_run${run}.json || true
+          done
           kill $EDGE_PID $TW_PID $SIM_PID 2>/dev/null || true
           wait $EDGE_PID $TW_PID $SIM_PID 2>/dev/null || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: postgres-redis-benchmark
-          path: artifacts/load/ci_postgres_redis*.json
+          path: artifacts/load/ci_postgres_redis_run*.json
 
   docker-compose-smoke:
     runs-on: ubuntu-latest

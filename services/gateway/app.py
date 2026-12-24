@@ -108,9 +108,11 @@ def get_http_client() -> httpx.AsyncClient:
     return _http_client
 
 
-# One dedicated worker for repository calls: SQLite writes are serialized anyway, and a
-# single-threaded executor avoids GIL/connection-lock thrash under 50-way concurrency.
-_db_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="gateway-db")
+# SQLite writes serialize on one worker; PostgreSQL uses a bounded pool for real concurrency.
+_db_executor = ThreadPoolExecutor(
+    max_workers=8 if os.getenv("STORAGE_BACKEND") == "postgres" else 1,
+    thread_name_prefix="gateway-db",
+)
 
 
 async def run_blocking(fn: Callable[..., T], *args: Any, **kwargs: Any) -> T:
@@ -213,10 +215,49 @@ def _touch_key_and_load_routing(db: TomatoDB, key_id: str, team_id: str, route_n
 def _authenticate_and_route(
     db: TomatoDB, auth_header: str | None, pepper: str, route_name: str
 ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
-    """Single executor task for auth + route policy lookup (keeps the hot path short)."""
-    key_row, team_row = _authenticate_key(db, auth_header, pepper)
-    routing = _touch_key_and_load_routing(db, str(key_row["id"]), str(team_row["id"]), route_name)
-    return key_row, team_row, routing
+    """Single DB checkout executing auth + team + route + A/B lookup (cuts Postgres RTTs)."""
+    if not auth_header or not auth_header.startswith("Bearer "):
+        raise TomatoError(401, "invalid_api_key", "Missing or malformed Authorization Bearer API key.", error_type="authentication_error")
+    token = auth_header[7:].strip()
+    if not token:
+        raise TomatoError(401, "invalid_api_key", "Empty API key.", error_type="authentication_error")
+    parts = token.split("_", 2)
+    lookup_id = parts[1] if len(parts) >= 2 else None
+    if not lookup_id:
+        raise TomatoError(401, "invalid_api_key", "Invalid API key format.", error_type="authentication_error")
+
+    with db.read() as conn:
+        key_row = conn.execute("SELECT * FROM api_keys WHERE lookup_id = ?", (lookup_id,)).fetchone()
+        if key_row is None:
+            raise TomatoError(401, "invalid_api_key", "API key not recognized.", error_type="authentication_error")
+        if not verify_api_key_digest(token, str(key_row["key_digest"]), pepper):
+            raise TomatoError(401, "invalid_api_key", "API key authentication failed.", error_type="authentication_error")
+        if key_row["revoked_at"] is not None:
+            raise TomatoError(401, "invalid_api_key", "This API key has been revoked.", error_type="authentication_error")
+        now_iso = utc_now_iso()
+        if key_row["expires_at"] is not None and str(key_row["expires_at"]) < now_iso:
+            raise TomatoError(401, "invalid_api_key", "This API key has expired.", error_type="authentication_error")
+        team_row = conn.execute("SELECT * FROM teams WHERE id = ?", (key_row["team_id"],)).fetchone()
+        if team_row is None:
+            raise TomatoError(401, "invalid_api_key", "Associated team no longer exists.", error_type="authentication_error")
+        if team_row["expires_at"] is not None and str(team_row["expires_at"]) < now_iso:
+            raise TomatoError(401, "invalid_api_key", "This evaluation team has expired.", error_type="authentication_error")
+        scopes = json.loads(key_row["scopes_json"] or "[]")
+        if "chat" not in scopes:
+            raise TomatoError(403, "access_denied", "This API key is not authorized for chat completions.", error_type="permission_error")
+        rp = conn.execute(
+            """
+            SELECT * FROM route_policies
+            WHERE team_id = ? AND route_name = ? AND is_active = 1
+            ORDER BY revision DESC LIMIT 1
+            """,
+            (str(team_row["id"]), route_name),
+        ).fetchone()
+        exp = conn.execute(
+            "SELECT * FROM ab_experiments WHERE team_id = ? AND active = 1 LIMIT 1",
+            (str(team_row["id"]),),
+        ).fetchone()
+    return dict(key_row), dict(team_row), {"route": dict(rp) if rp else None, "ab_experiment": dict(exp) if exp else None}
 
 
 async def _run_shadow_sample(
@@ -418,12 +459,21 @@ def create_gateway_app() -> FastAPI:
             # 1. Authenticate key & load team (blocking DB work off the event loop)
             # A single indexed SQLite read (~0.05 ms) avoids a thread-pool round trip
             # on the admission path; writes still run on the dedicated DB executor.
-            key_row, team_row, routing = _authenticate_and_route(
-                db,
-                request.headers.get("Authorization"),
-                settings.key_hash_pepper,
-                trace["route_name"],
-            )
+            if db.backend == "postgres":
+                key_row, team_row, routing = await run_blocking(
+                    _authenticate_and_route,
+                    db,
+                    request.headers.get("Authorization"),
+                    settings.key_hash_pepper,
+                    trace["route_name"],
+                )
+            else:
+                key_row, team_row, routing = _authenticate_and_route(
+                    db,
+                    request.headers.get("Authorization"),
+                    settings.key_hash_pepper,
+                    trace["route_name"],
+                )
             trace["team_id"] = team_row["id"]
             trace["key_id"] = key_row["id"]
 

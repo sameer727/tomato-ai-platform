@@ -124,12 +124,12 @@ def test_eval_worker_retries_rate_limit_with_retry_after_and_separates_metrics(t
     reset_db_singleton(None)
 
 
-def test_eval_worker_pauses_on_daily_quota_and_tracks_failure_kinds(tmp_path, monkeypatch):
+def test_eval_worker_pauses_only_quota_blocked_model_and_lets_other_finish(tmp_path, monkeypatch):
     db = _setup_temp_db(tmp_path)
     _insert_run(db, "eval_pause_1")
-    calls = 0
+    calls_by_model: dict[str, int] = {"model-a": 0, "model-b": 0}
 
-    class FakeQuotaClient:
+    class FakePartialQuotaClient:
         def __init__(self, *args, **kwargs):
             pass
 
@@ -140,34 +140,37 @@ def test_eval_worker_pauses_on_daily_quota_and_tracks_failure_kinds(tmp_path, mo
             return False
 
         async def post(self, url, headers=None, json=None):
-            nonlocal calls
-            calls += 1
-            return httpx.Response(
-                503,
-                headers={"Retry-After": "3600"},
-                json={"error": {"message": "All eligible providers exhausted daily quota."}},
-            )
+            model = json["model"]
+            calls_by_model[model] += 1
+            if model == "model-b":
+                return httpx.Response(
+                    503,
+                    headers={"Retry-After": "3600"},
+                    json={"error": {"message": "All eligible providers exhausted daily quota."}},
+                )
+            return httpx.Response(200, json={"choices": [{"message": {"content": "refund"}}], "usage": {"total_tokens": 12}})
 
-    monkeypatch.setattr("services.internal_client.internal_client", FakeQuotaClient)
+    monkeypatch.setattr("services.internal_client.internal_client", FakePartialQuotaClient)
     asyncio.run(run_eval_job("eval_pause_1", "http://fake-gw/v1", rpm=0, concurrency=1, max_retries=3, retry_base_seconds=0.05))
 
-    # Stops immediately after the first daily quota signal instead of hammering all 80 cases!
-    assert calls == 1
+    # model-b stops after its FIRST daily quota signal while model-a completes all 40 cases!
+    assert calls_by_model["model-b"] == 1
+    assert calls_by_model["model-a"] == 40
     summary = compute_eval_summary(db, "eval_pause_1")
     assert summary["run"]["status"] == "paused"
-    assert "daily_quota_exhausted" in (summary["run"]["error_message"] or "")
-    assert summary["totals"]["attempted"] == 1
-    assert summary["totals"]["completed"] == 0
+    assert "daily_quota_exhausted:model-b" in (summary["run"]["error_message"] or "")
+    assert summary["totals"]["attempted"] == 41
+    assert summary["totals"]["completed"] == 40
     assert summary["totals"]["quota_blocked"] == 1
-    assert summary["totals"]["unattempted"] == 79
-    assert summary["totals"]["remaining_resumable"] == 80
+    assert summary["totals"]["unattempted"] == 39
+    assert summary["totals"]["remaining_resumable"] == 40
     assert summary["totals"]["accounting_balanced"] is True
-    assert summary["totals"]["accuracy_on_completed"] is None
-    assert summary["totals"]["completion_rate"] == 0.0
+    assert summary["totals"]["completion_rate"] == 0.5
     assert summary["totals"]["rate_limit_failures"] == 1
     assert summary["totals"]["transport_failures"] == 0
     assert len(summary["quota_blocked_cases"]) == 1
-    assert summary["totals"]["p50_ms"] is None  # no completed responses
+    assert summary["quota_blocked_cases"][0]["model_alias"] == "model-b"
+    assert summary["totals"]["p50_ms"] is not None  # computed across the 40 completed model-a responses
     reset_db_singleton(None)
 
 

@@ -18,13 +18,15 @@ from typing import Protocol
 
 from packages.contracts.models import TomatoError
 
-# KEYS[1] = rpm sorted set, ARGV = [limit, window_seconds, request_id, now_ms]
+# KEYS[1] = rpm sorted set, ARGV = [limit, window_ms, request_id]
+# Server time is read inside Lua so admission takes ONE atomic Redis RTT.
 _LUA_SLIDING_WINDOW = """
 local key = KEYS[1]
 local limit = tonumber(ARGV[1])
 local window = tonumber(ARGV[2])
 local member = ARGV[3]
-local now = tonumber(ARGV[4])
+local t = redis.call('TIME')
+local now = tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)
 
 redis.call('ZREMRANGEBYSCORE', key, '-inf', now - window)
 local count = redis.call('ZCARD', key)
@@ -102,8 +104,6 @@ class RedisRateLimiter:
     async def check_and_admit(self, key_id: str, limit: int, request_id: str | None = None) -> tuple[bool, int]:
         member = f"{request_id or ''}:{time.monotonic_ns()}"
         try:
-            server_ms = await self._client.time()
-            now_ms = int(server_ms[0]) * 1000 + int(server_ms[1]) // 1000
             allowed, retry, _count = await self._client.eval(
                 _LUA_SLIDING_WINDOW,
                 1,
@@ -111,7 +111,6 @@ class RedisRateLimiter:
                 limit,
                 int(self.window_seconds * 1000),
                 member,
-                now_ms,
             )
         except Exception as exc:  # fail closed: never fall back to per-process counters
             raise TomatoError(
