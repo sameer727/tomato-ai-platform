@@ -72,6 +72,34 @@ jobs:
       - run: python -m scripts.ops seed
       - run: python -m scripts.ops check-ready
       - run: python -m pytest tests/test_postgres_redis_integration.py -v
+      - name: Run 50-stream simulator load benchmark against PostgreSQL + Redis
+        run: |
+          uvicorn services.simulator.app:app --host 127.0.0.1 --port 8005 --log-level warning &
+          SIM_PID=$!
+          python -m services.trace_worker.worker &
+          TW_PID=$!
+          TRACE_FLUSH_INTERVAL_MS=200 TRACE_BATCH_SIZE=200 \
+            uvicorn services.edge.app:app --host 127.0.0.1 --port 8080 --workers 4 --log-level warning &
+          EDGE_PID=$!
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8080/health/ready >/dev/null; then
+              break
+            fi
+            sleep 1
+          done
+          python scripts/load_test.py http://127.0.0.1:8080 \
+            --requests 500 --concurrency 50 --sim-delay-ms 80 \
+            --admin-password ci-admin \
+            --out artifacts/load/ci_postgres_redis.json \
+            --samples-out artifacts/load/ci_postgres_redis_samples.json || true
+          cat artifacts/load/ci_postgres_redis.json || true
+          kill $EDGE_PID $TW_PID $SIM_PID 2>/dev/null || true
+          wait $EDGE_PID $TW_PID $SIM_PID 2>/dev/null || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: postgres-redis-benchmark
+          path: artifacts/load/ci_postgres_redis*.json
 
   docker-compose-smoke:
     runs-on: ubuntu-latest
@@ -88,6 +116,8 @@ jobs:
         run: |
           MODEL_CATALOG_PATH=./config/models.free_tier.json PUBLIC_DOMAIN=tomato.example.com \
             docker compose -f compose.yaml -f compose.prod.yaml config --format json > /tmp/merged_prod.json
+          MODEL_CATALOG_PATH=./config/models.gemini_only.json ALLOW_SINGLE_PROVIDER_LIVE=true PUBLIC_DOMAIN=tomato.example.com \
+            docker compose -f compose.yaml -f compose.prod.yaml config --format json > /tmp/merged_prod_gemini.json
           python - <<'PY'
           import json
           cfg = json.load(open("/tmp/merged_prod.json"))
@@ -97,7 +127,16 @@ jobs:
           assert "ports" not in cfg["services"]["postgres"], "postgres must not expose host ports"
           assert "ports" not in cfg["services"]["redis"], "redis must not expose host ports"
           assert "appendonly" in " ".join(cfg["services"]["redis"].get("command", [])), "redis AOF must be enabled in prod"
-          print("Prod Compose config checks PASSED")
+          gem = json.load(open("/tmp/merged_prod_gemini.json"))
+          for svc in ("gateway", "control", "eval_worker", "ops"):
+              env = gem["services"][svc]["environment"]
+              assert env["MODEL_CATALOG_PATH"] == "./config/models.gemini_only.json", f"{svc} wrong gemini catalog"
+              assert env["ALLOW_SINGLE_PROVIDER_LIVE"] == "true", f"{svc} missing ALLOW_SINGLE_PROVIDER_LIVE"
+          for svc in ("control", "eval_worker"):
+              env = gem["services"][svc]["environment"]
+              for k in ("EVAL_RPM", "EVAL_CONCURRENCY", "EVAL_MAX_RETRIES", "EVAL_RETRY_BASE_SECONDS"):
+                  assert k in env, f"{svc} missing {k}"
+          print("Prod Compose config checks (free_tier + gemini_only) PASSED")
           PY
       - run: docker compose build
       - name: Verify all catalog profiles are baked into Docker image

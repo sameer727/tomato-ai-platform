@@ -120,6 +120,10 @@ class Settings(BaseModel):
     default_budget_inr: float = Field(default_factory=lambda: float(os.getenv("DEFAULT_BUDGET_INR", "100")))
     eval_global_budget_inr: float = Field(default_factory=lambda: float(os.getenv("EVAL_GLOBAL_BUDGET_INR", "1000")))
     eval_team_ttl_hours: int = Field(default_factory=lambda: int(os.getenv("EVAL_TEAM_TTL_HOURS", "24")))
+    eval_rpm: int = Field(default_factory=lambda: int(os.getenv("EVAL_RPM", "0")))
+    eval_concurrency: int = Field(default_factory=lambda: int(os.getenv("EVAL_CONCURRENCY", "1")))
+    eval_max_retries: int = Field(default_factory=lambda: int(os.getenv("EVAL_MAX_RETRIES", "4")))
+    eval_retry_base_seconds: float = Field(default_factory=lambda: float(os.getenv("EVAL_RETRY_BASE_SECONDS", "2.0")))
 
     embedding_backend: str = Field(default_factory=lambda: os.getenv("EMBEDDING_BACKEND", "auto"))
     embedding_timeout_ms: int = Field(default_factory=lambda: int(os.getenv("EMBEDDING_TIMEOUT_MS", "250")))
@@ -201,7 +205,7 @@ class Settings(BaseModel):
         return {
             "shared_upstream_account": same_account,
             "label": self.provider_account_label or ("shared-account" if same_account else ""),
-            "independent_provider_redundancy": not same_account,
+            "independent_provider_redundancy": len(active) >= 2 and not same_account,
             "openai_base_host": _host(self.openai_base_url),
             "anthropic_base_host": _host(self.anthropic_base_url),
             "active_provider_hosts": active_hosts,

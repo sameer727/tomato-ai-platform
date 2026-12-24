@@ -32,34 +32,37 @@ bash scripts/deploy.sh
 
 > After grading finishes, set `TOMATO_EVAL_HOOKS=false` in `.env` and run `docker compose -f compose.yaml -f compose.prod.yaml up -d gateway control`.
 
-## Two Independent Free-Tier Live Provider Options
+## Active Live Provider Profiles
 
-| Provider | Hardware / Cloud | OpenAI-Compat Endpoint | Signup Link | Env Variables |
-| --- | --- | --- | --- | --- |
-| **Google Gemini** | Google Cloud TPUs | `https://generativelanguage.googleapis.com/v1beta/openai/` | https://aistudio.google.com/apikey | `GEMINI_API_KEY`, `GEMINI_BASE_URL` | `gemini-3.8-flash` — streaming, tools, structured outputs; free tier may improve products outside EEA/UK/CH |
+| Provider | Hardware / Cloud | OpenAI-Compat Endpoint | Signup Link | Env Variables | Verified Model / Status |
+| --- | --- | --- | --- | --- | --- |
+| **Google Gemini** (`gemini-only` profile) | Google Cloud TPUs | `https://generativelanguage.googleapis.com/v1beta/openai/` | https://aistudio.google.com/apikey | `GEMINI_API_KEY`, `GEMINI_BASE_URL`, `ALLOW_SINGLE_PROVIDER_LIVE=true` | **`gemini-3.1-flash-lite` & `gemini-3-flash-preview`** (`chat_reasoning_effort="none"`, `config/models.gemini_only.json`) — **10/10 verified live ($0 unpaid free tier)** |
 | **FreePi** (dedicated ID `freepi`) | FreePi | `https://inference.freepi.ai/v1` | https://freepi.ai | `FREEPI_API_KEY`, `FREEPI_BASE_URL`, `FREEPI_MODEL` | `deepseek-v4.1-flash` — **policy warning**: logs traces for training & may share/sell them (no opt-out); interactive/synthetic use only, NOT for real PII, unattended loops, shadow traffic, or load tests |
 | **Cerebras** (recommended free alt for automated evals/agents) | Cerebras WSE | `https://api.cerebras.ai/v1` | https://cloud.cerebras.ai/ | `CEREBRAS_API_KEY`, `CEREBRAS_BASE_URL` | OpenAI-compat, streaming, tool calling (`n=1`) |
 | **Groq** | Groq Cloud LPUs | `https://api.groq.com/openai/v1` | https://console.groq.com/keys | `GROQ_API_KEY`, `GROQ_BASE_URL` | Free plan: 30 RPM / 1,000 RPD / 8,000 TPM / 200,000 TPD |
 | **OpenAI** (native) | OpenAI | `https://api.openai.com/v1` | https://platform.openai.com/api-keys | `OPENAI_API_KEY`, `OPENAI_BASE_URL` | Default catalog `config/models.json` (`gpt-6-luna`) |
 | **Anthropic** (native) | Anthropic | `https://api.anthropic.com` | https://console.anthropic.com/settings/keys | `ANTHROPIC_API_KEY`, `ANTHROPIC_BASE_URL` | Default catalog `config/models.json` (`claude-haiku-5-5`) |
 
-> **Cost accounting:** Actual billed cost on unpaid free tiers (`gemini-3.8-flash`, `deepseek-v4.1-flash` on FreePi) is `$0.00` (`₹0.00`); `pricing_per_million` is honestly set to `0.0` in `config/models.gemini_freepi.json` so no fabricated commercial pricing is quoted.
-> **Two wire formats warning:** Never count FreePi's OpenAI-wire and Anthropic-wire endpoints as two independent providers (`config/models.freepi.json` remains labeled NOT independent). Pairing **Gemini** (`generativelanguage.googleapis.com`) with **FreePi** (`inference.freepi.ai`) uses two genuinely independent hosts/keys, but FreePi's terms make **Gemini + Cerebras** (or **OpenAI + Anthropic**) safer for unattended 2×2 evals and automated refund loops. Use the **deterministic simulator** for the 50-concurrent-stream load benchmark so free-tier quotas are never exhausted.
+> **Gemini-only deployment (`ALLOW_SINGLE_PROVIDER_LIVE=true`):**
+> ```bash
+> PROVIDER_MODE=live
+> ALLOW_SINGLE_PROVIDER_LIVE=true
+> MODEL_CATALOG_PATH=./config/models.gemini_only.json
+> GEMINI_API_KEY=<your-gemini-key>
+> EVAL_RPM=8
+> EVAL_CONCURRENCY=1
+> EVAL_MAX_RETRIES=4
+> ```
+> Single-provider mode honestly reports `live_operational=true`, `configured_provider_count=1`, `available_model_count=2`, `independent_provider_redundancy=false`, `assignment_provider_requirement_met=false`, and `GET /api/eval/providers` returns `{"providers":["gemini"]}`.
+>
+> **Cost accounting:** Actual billed cost on unpaid free tiers (`gemini-3.1-flash-lite`, `gemini-3-flash-preview`, `deepseek-v4.1-flash` on FreePi) is `$0.00` (`₹0.00`); `pricing_per_million` is honestly set to `0.0` in `config/models.gemini_only.json` and `config/models.gemini_freepi.json` so no fabricated commercial pricing is quoted.
+> **Two wire formats warning:** Never count FreePi's OpenAI-wire and Anthropic-wire endpoints as two independent providers (`config/models.freepi.json` remains labeled NOT independent). Use the **deterministic simulator** for the 50-concurrent-stream load benchmark so free-tier quotas are never exhausted.
 
-To configure **Gemini + FreePi** (synthetic/interactive only):
+**Current external deployment status:** **Not provisioned** (no authorized cloud VM / DNS / TLS account is configured in this environment). Production Compose config (`compose.yaml` + `compose.prod.yaml` + `infra/Caddyfile.prod`) is CI-validated for both `models.free_tier.json` and Gemini-only `models.gemini_only.json` (`ALLOW_SINGLE_PROVIDER_LIVE=true`).
+
+To verify Gemini-only pre-flight checks locally or on your VM:
 ```bash
-# In .env:
-PROVIDER_MODE=live
-MODEL_CATALOG_PATH=./config/models.gemini_freepi.json
-GEMINI_API_KEY=<your-gemini-key>
-GEMINI_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai/
-FREEPI_API_KEY=<your-freepi-key>
-FREEPI_BASE_URL=https://inference.freepi.ai/v1
-FREEPI_MODEL=deepseek-v4.1-flash
-```
-Verify active model IDs in Google AI Studio / Groq Console, adjust `config/models.free_tier.json` if needed, then run:
-```bash
-python -m scripts.ops check-ready --require-live
-python -m pytest tests/test_live_providers.py -m live -v
+python scripts/production_check.py
+python -m scripts.ops check-ready
 python scripts/evaluator_smoke.py https://<domain>
 ```

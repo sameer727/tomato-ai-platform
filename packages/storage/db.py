@@ -209,6 +209,7 @@ CREATE TABLE IF NOT EXISTS eval_results (
     tokens INTEGER NOT NULL DEFAULT 0,
     cost_inr REAL NOT NULL DEFAULT 0.0,
     trace_id TEXT NULL,
+    error_kind TEXT NULL,
     UNIQUE (run_id, prompt_version, model_alias, case_key)
 );
 
@@ -509,6 +510,9 @@ class TomatoDB:
                     cols = {r[1] for r in self._conn.execute("PRAGMA table_info(traces)").fetchall()}
                     if "full_overhead_ms" not in cols:
                         self._conn.execute("ALTER TABLE traces ADD COLUMN full_overhead_ms REAL NULL")
+                    er_cols = {r[1] for r in self._conn.execute("PRAGMA table_info(eval_results)").fetchall()}
+                    if "error_kind" not in er_cols:
+                        self._conn.execute("ALTER TABLE eval_results ADD COLUMN error_kind TEXT NULL")
                     self._conn.commit()
                     break
                 except sqlite3.OperationalError as exc:

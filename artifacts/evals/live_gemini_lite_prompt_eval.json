@@ -1,0 +1,65 @@
+{
+  "metadata": {
+    "timestamp_utc": "2026-12-24T05:49:31.033374+00:00",
+    "scope": "single_model_1x2_prompt_comparison",
+    "note": "Honest single-model prompt comparison on gemini-3.1-flash-lite (500 RPD free tier). Does NOT substitute for gemini-3-flash-preview (20 RPD free-tier cap; paused 2x2 run preserved in artifacts/evals/live_gemini_eval.json).",
+    "provider": "gemini",
+    "model_alias": "gemini-lite",
+    "upstream_model": "gemini-3.1-flash-lite",
+    "rpm_pacing": 10,
+    "actual_billed_cost_inr": 0.0,
+    "elapsed_seconds": 326.53
+  },
+  "totals": {
+    "attempted": 40,
+    "completed": 40,
+    "correct": 40,
+    "incorrect": 0,
+    "rate_limit_failures": 0,
+    "transport_failures": 0,
+    "completion_rate": 1.0,
+    "accuracy_on_completed": 1.0,
+    "end_to_end_success_rate": 1.0,
+    "p50_ms": 912.1,
+    "p95_ms": 10920.5,
+    "total_tokens": 1937,
+    "actual_billed_cost_inr": 0.0
+  },
+  "cells": [
+    {
+      "prompt_version": 1,
+      "model_alias": "gemini-lite",
+      "attempted": 20,
+      "completed": 20,
+      "correct": 20,
+      "incorrect": 0,
+      "rate_limit_failures": 0,
+      "transport_failures": 0,
+      "completion_rate": 1.0,
+      "accuracy_on_completed": 1.0,
+      "end_to_end_success_rate": 1.0,
+      "p50_ms": 862.0,
+      "p95_ms": 6582.0,
+      "total_tokens": 612,
+      "actual_billed_cost_inr": 0.0
+    },
+    {
+      "prompt_version": 2,
+      "model_alias": "gemini-lite",
+      "attempted": 20,
+      "completed": 20,
+      "correct": 20,
+      "incorrect": 0,
+      "rate_limit_failures": 0,
+      "transport_failures": 0,
+      "completion_rate": 1.0,
+      "accuracy_on_completed": 1.0,
+      "end_to_end_success_rate": 1.0,
+      "p50_ms": 920.3,
+      "p95_ms": 10971.5,
+      "total_tokens": 1325,
+      "actual_billed_cost_inr": 0.0
+    }
+  ],
+  "diffs": []
+}

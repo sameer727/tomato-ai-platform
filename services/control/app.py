@@ -575,6 +575,21 @@ def create_control_app() -> FastAPI:
         asyncio.create_task(run_eval_job(run_id))
         return {"run_id": run_id, "status": "queued", "total_calls": total, "estimated_cost_inr": est_cost}
 
+    @app.post("/api/admin/evals/{run_id}/resume", status_code=202)
+    async def resume_eval(run_id: str, _admin: dict[str, str] = Depends(_require_admin)):
+        db = get_db()
+        with db.read() as conn:
+            run = conn.execute("SELECT * FROM eval_runs WHERE id = ?", (run_id,)).fetchone()
+            if run is None:
+                raise TomatoError(404, "not_found", "Evaluation run not found.")
+        with db.tx() as conn:
+            conn.execute(
+                "UPDATE eval_runs SET status = 'queued', error_message = NULL, updated_at = ? WHERE id = ?",
+                (utc_now_iso(), run_id),
+            )
+        asyncio.create_task(run_eval_job(run_id, resume=True))
+        return {"run_id": run_id, "status": "queued", "resumed": True}
+
     @app.get("/api/admin/evals/{run_id}")
     async def get_eval(run_id: str, _admin: dict[str, str] = Depends(_require_admin)):
         db = get_db()

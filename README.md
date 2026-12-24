@@ -4,7 +4,7 @@ Internal OpenAI-compatible LLM gateway built for **40 product teams**, featuring
 
 > **Public repository**: https://github.com/sameer727/tomato-ai-platform (`PUBLIC`, created `2026-12-23T17:46:05Z`) · **CI**: GitHub Actions passes all 4 jobs (`frontend-build`, `backend-tests`, `postgres-redis-integration`, `docker-compose-smoke` incl. restart recovery).
 > **Evidence transparency**:
-> - **Live Gemini-only verification (real API, `$0` unpaid free tier, `ALLOW_SINGLE_PROVIDER_LIVE=true`, `config/models.gemini_only.json`)**: **10/10** strict adapter checks passed across two distinct live models (`gemini-3.1-flash-lite` & `gemini-3-flash-preview`), **11/11** live HTTP gateway checks passed, **5/5** live single-provider `pytest` checks passed (`test_live_failover_both_directions` skipped), and **5/5** live refund-resolution agent scenarios passed (`RCPT-TM-1042-4A5240`, PII redacted, replay idempotent). Truthful readiness flags: `live_operational=true`, `configured_provider_count=1`, `available_model_count=2`, `independent_provider_redundancy=false`, `assignment_provider_requirement_met=false`.
+> - **Live Gemini-only verification (real API, `$0` unpaid free tier, `ALLOW_SINGLE_PROVIDER_LIVE=true`, `config/models.gemini_only.json`)**: **10/10** strict adapter checks passed across two distinct live models (`gemini-3.1-flash-lite` & `gemini-3-flash-preview`), **11/11** live HTTP gateway checks passed, **5/5** live single-provider `pytest` checks passed (`test_live_failover_both_directions` skipped), **5/5** live refund-resolution agent scenarios passed (`RCPT-TM-1042-4A5240`, PII redacted, replay idempotent), and **40/40 (100%)** completed live prompt comparison on `gemini-3.1-flash-lite`. The paused resumable 2×2 matrix (`eval_gem_80820d33`) completed **14/14 (100% accuracy on completed)** before cleanly auto-pausing on `gemini-3-flash-preview`'s `20 RPD` free-tier cap (`1` quota-blocked + `65` unattempted = `66` resumable; `14+1+0+0+65=80`). Truthful readiness flags: `live_operational=true`, `configured_provider_count=1`, `available_model_count=2`, `independent_provider_redundancy=false`, `assignment_provider_requirement_met=false`.
 > - **Simulator verification**: All 50-stream load benchmarks, dual-provider chaos failover, and full unthrottled 4×20 eval comparisons ran against the deterministic simulator (`PROVIDER_MODE=simulator`) and are kept strictly separate from live evidence. No fabricated second provider is claimed.
 
 ## Architecture
@@ -147,7 +147,7 @@ curl -fsSN http://127.0.0.1:8080/v1/chat/completions \
 
 | Check | Command / Job | Result |
 | --- | --- | --- |
-| Local + CI combined Python tests | Local `pytest` + CI `backend-tests` + CI `postgres-redis-integration` | **96 combined unique passed, 0 failed** (plus **5 passed, 1 skipped** in live Gemini-only run of `tests/test_live_providers.py`) |
+| Local + CI combined Python tests | Local `pytest -m "not live"` (`94 passed, 5 skipped`) + CI `postgres-redis-integration` (`5 passed`) | **99 combined unique non-live passed, 0 failed** (plus **5 passed, 1 skipped** in live Gemini-only run of `tests/test_live_providers.py`) |
 | CI `docker-compose-smoke` | GitHub Actions run [`51411086425`](https://github.com/sameer727/tomato-ai-platform/actions/runs/51411086425) | **Passed (1m45s)** — 11-service build, up, ready, migrate, seed, check-ready, 14-check `evaluator_smoke.py`, `restart gateway postgres` recovery, re-smoke |
 | CI `postgres-redis-integration` | GitHub Actions (`pgvector/pgvector:pg16` + `redis:7-alpine`) | **5 passed in 0.48s** — pgvector cosine + isolation, multi-replica Redis RPM, 100-thread Postgres budget race, Redis Streams `XADD→XREADGROUP→Postgres→XACK` dedup |
 | CI `frontend-build` | GitHub Actions (Node 22) | **Passed (15s)** |
@@ -158,6 +158,23 @@ curl -fsSN http://127.0.0.1:8080/v1/chat/completions \
 | Browser sweep | `cd apps/admin && node scripts/verify-ui.mjs` | **54/54 overflow/encoding**, **54/54 live motion checks**, 6/6 WebP hero checks, 17/17 animated assets, `manualToggleCount: 0`, 0 console errors/server failures |
 | Motion states/video | `cd apps/admin && node scripts/verify-motion-states.mjs` | **Passed**; Playground + Refund states, 19 screenshots, walkthrough video |
 | Live provider suite | `.venv/Scripts/python.exe -m pytest tests/test_live_providers.py -m live -v` | **Skipped — blocked**: `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` missing |
+
+### Live Gemini Evaluation Results (real API, `₹0.00` unpaid free tier)
+
+**A. Completed single-model prompt comparison — `gemini-3.1-flash-lite` (1×2, [live_gemini_lite_prompt_eval.json](artifacts/evals/live_gemini_lite_prompt_eval.json), 10 RPM, NOT a 2×2 matrix):**
+
+| Prompt | Model | Completed / Planned | Accuracy (completed) | Failures | p50 / p95 ms | Total tokens | Billed ₹ |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| v1 | `gemini-lite` (`gemini-3.1-flash-lite`) | 20 / 20 (100%) | **20 / 20 (100.0%)** | 0 | 862.0 / 6,582.0 | **612** | ₹0.00 |
+| v2 | `gemini-lite` (`gemini-3.1-flash-lite`) | 20 / 20 (100%) | **20 / 20 (100.0%)** | 0 | 920.3 / 10,971.5 | 1,325 | ₹0.00 |
+
+- Prompt v1 and v2 tied at **40/40 (100.0%)** on `ds_support_triage_v1`, while v1 used **53.8% fewer tokens** (`612` vs `1,325`).
+
+**B. Paused resumable 2×2 matrix — `eval_gem_80820d33` ([live_gemini_eval.json](artifacts/evals/live_gemini_eval.json), 5 RPM, shared `provider:gemini` bucket):**
+
+- Exact 80-case reconciliation (`accounting_balanced: true`): **`14` completed** (`14` correct, `0` incorrect → **`100.0%` accuracy on completed**, `17.5%` completion rate) + **`1` quota-blocked** (`v1 / gemini-flash / c03`, `free_tier_requests`, `retry_after=8189s` until `08:00 UTC` / midnight PT) + **`0` non-quota rate-limit failures** + **`0` transport failures** + **`65` unattempted** = **`80` planned** (`66` remaining resumable cases excluded from completed-response accuracy).
+- Prior unthrottled run preserved as historical evidence: [live_gemini_eval_v1_unthrottled.json](artifacts/evals/live_gemini_eval_v1_unthrottled.json) (`18/80` completed, `18/18 = 100%`, `62` HTTP 429 failures).
+- Resume command after `08:00 UTC`: `python scripts/run_paced_gemini_eval.py --resume eval_gem_80820d33 --rpm 5 --concurrency 1 --max-retries 4 --retry-base 5.0` (skips all 14 already-succeeded calls).
 
 ### 2×2 Evaluation Results (simulator, `ds_support_triage_v1`, 20 cases/cell)
 
@@ -191,10 +208,11 @@ Saved in [simulator_refund_demo.json](artifacts/live/simulator_refund_demo.json)
 
 ## Remaining External Blockers
 
-1. **Live provider verification**: provide **two independent** API keys — either native OpenAI + Anthropic (`config/models.json`) **or** free-tier Google Gemini + Groq/Cerebras (`config/models.free_tier.json`). See [docs/DEPLOYMENT_GUIDE.md](docs/DEPLOYMENT_GUIDE.md) for exact signup links and env vars, then run `python -m scripts.ops check-ready --require-live` and `python -m pytest tests/test_live_providers.py -m live -v`.
-2. **External HTTPS deployment**: deploy `compose.yaml` + `compose.prod.yaml` (`infra/Caddyfile.prod`) to an authorized Docker host (recommended: Oracle Cloud Always Free ARM A1 or Hetzner CX23) with DNS, TLS, secrets, and `TOMATO_EVAL_HOOKS=true` during grading.
-3. **Assignment unlock timestamp**: not stored in the repository; compare manually against repo `createdAt` (`2026-12-23T17:46:05Z`).
-4. **G3 live shadow traffic & G2 Postgres 50-stream benchmark**: run once live keys and hosted stack are active.
+1. **Second independent live provider**: single-provider Gemini-only mode is verified live (`live_operational=true`, 2 distinct models), but `independent_provider_redundancy=false` and `assignment_provider_requirement_met=false` until a second independent provider is added (`config/models.json` or `config/models.free_tier.json`).
+2. **Paused 2×2 live Gemini eval quota**: `gemini-3-flash-preview` free tier is capped at **5 RPM / 20 RPD** (resets `08:00 UTC` / midnight PT). Resume `eval_gem_80820d33` cleanly after reset without repeating the 14 completed calls.
+3. **External HTTPS deployment**: **not provisioned** — `compose.yaml` + `compose.prod.yaml` (`infra/Caddyfile.prod`) are CI-validated for both `models.free_tier.json` and Gemini-only `models.gemini_only.json` (`ALLOW_SINGLE_PROVIDER_LIVE=true`), awaiting an authorized VM with DNS and TLS.
+4. **Assignment unlock timestamp**: not stored in the repository; compare manually against repo `createdAt` (`2026-12-23T17:46:05Z`).
+5. **G3 live shadow traffic**: simulator comparison complete; live shadow comparison awaits a second independent provider.
 
 ## Documentation & Evidence
 

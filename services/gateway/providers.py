@@ -6,6 +6,8 @@ budgets, circuit breakers, and fallback decisions.
 from __future__ import annotations
 
 import json
+import math
+import re
 import time
 import uuid
 from typing import Any, AsyncIterator
@@ -30,6 +32,81 @@ class UpstreamError(Exception):
         self.message = message
         self.retryable = retryable
         self.retry_after = retry_after
+
+
+_RETRY_DELAY_RE = re.compile(r"(\d+(?:\.\d+)?)s")
+_QUOTA_ID_RE = re.compile(r"GenerateRequestsPer\w+|PerProjectPerModel\w*|free_tier_\w+", re.IGNORECASE)
+
+
+def _parse_retry_after_header(value: str | None) -> int | None:
+    if not value:
+        return None
+    raw = value.strip()
+    try:
+        secs = float(raw)
+        if secs > 0:
+            return max(1, int(math.ceil(secs)))
+    except ValueError:
+        return None
+    return None
+
+
+def _build_upstream_http_error(resp: httpx.Response, provider: str) -> UpstreamError:
+    """Build a safe UpstreamError preserving retry hints and daily-quota signals without echoing secrets."""
+    retry_after = _parse_retry_after_header(resp.headers.get("Retry-After"))
+    is_daily_quota = False
+    quota_hint = ""
+    if resp.status_code == 429:
+        body_text = ""
+        try:
+            body_text = resp.text[:4096]
+        except Exception:
+            body_text = ""
+        lowered = body_text.lower()
+        # Match explicit quota identifiers only (never generic help text that mentions "per day").
+        m_qid = _QUOTA_ID_RE.search(body_text)
+        if m_qid:
+            quota_hint = m_qid.group(0)[:80]
+        qid_lower = quota_hint.lower()
+        if any(tok in qid_lower for tok in ("perday", "per_day")) or any(
+            tok in lowered for tok in ("requestsperday", "perdayperproject", "daily quota exceeded")
+        ):
+            is_daily_quota = True
+        if retry_after is None and body_text:
+            try:
+                parsed = json.loads(body_text)
+                err_obj = parsed[0].get("error", {}) if isinstance(parsed, list) and parsed else (parsed.get("error", {}) if isinstance(parsed, dict) else {})
+                for detail in err_obj.get("details") or []:
+                    if isinstance(detail, dict) and isinstance(detail.get("retryDelay"), str):
+                        m = _RETRY_DELAY_RE.search(detail["retryDelay"])
+                        if m:
+                            retry_after = max(1, int(math.ceil(float(m.group(1)))))
+                            break
+            except Exception:
+                pass
+    suffix = f" [{quota_hint}]" if quota_hint else ""
+    if is_daily_quota:
+        err = UpstreamError(
+            429,
+            "upstream_daily_quota",
+            f"{provider} upstream daily quota exhausted (HTTP 429){suffix}",
+            retryable=False,
+            retry_after=retry_after,
+        )
+        import logging
+        logging.getLogger("tomato.providers").warning("%s retry_after=%s", err.message, err.retry_after)
+        return err
+    err = UpstreamError(
+        resp.status_code,
+        f"upstream_{resp.status_code}",
+        f"{provider} upstream returned HTTP {resp.status_code}{suffix}",
+        retryable=resp.status_code in (429, 500, 502, 503, 504),
+        retry_after=retry_after,
+    )
+    if resp.status_code == 429:
+        import logging
+        logging.getLogger("tomato.providers").warning("%s retry_after=%s", err.message, err.retry_after)
+    return err
 
 
 def _openai_endpoint(settings: Settings) -> str:
@@ -265,14 +342,7 @@ async def call_provider_non_stream(
 
             resp = await client.post(compat_url, json=payload, headers=headers, timeout=timeout_seconds)
             if resp.status_code >= 400:
-                retry_after = int(resp.headers["Retry-After"]) if resp.headers.get("Retry-After", "").isdigit() else None
-                raise UpstreamError(
-                    resp.status_code,
-                    f"upstream_{resp.status_code}",
-                    f"{model.provider} upstream returned HTTP {resp.status_code}",
-                    retryable=resp.status_code in (429, 500, 502, 503, 504),
-                    retry_after=retry_after,
-                )
+                raise _build_upstream_http_error(resp, model.provider)
             data = resp.json()
             choice = data["choices"][0]
             msg = choice["message"]
@@ -319,14 +389,7 @@ async def call_provider_non_stream(
 
         resp = await client.post(_anthropic_endpoint(settings), json=payload, headers=headers, timeout=timeout_seconds)
         if resp.status_code >= 400:
-            retry_after = int(resp.headers["Retry-After"]) if resp.headers.get("Retry-After", "").isdigit() else None
-            raise UpstreamError(
-                resp.status_code,
-                f"upstream_{resp.status_code}",
-                f"Anthropic upstream returned HTTP {resp.status_code}",
-                retryable=resp.status_code in (429, 500, 502, 503, 504),
-                retry_after=retry_after,
-            )
+            raise _build_upstream_http_error(resp, "Anthropic")
         data = resp.json()
         text_parts: list[str] = []
         tool_calls: list[dict[str, Any]] = []
@@ -405,14 +468,8 @@ async def stream_provider_events(
 
             async with client.stream("POST", compat_url, json=payload, headers=headers, timeout=timeout_seconds) as resp:
                 if resp.status_code >= 400:
-                    retry_after = int(resp.headers["Retry-After"]) if resp.headers.get("Retry-After", "").isdigit() else None
-                    raise UpstreamError(
-                        resp.status_code,
-                        f"upstream_{resp.status_code}",
-                        f"{model.provider} upstream returned HTTP {resp.status_code}",
-                        retryable=resp.status_code in (429, 500, 502, 503, 504),
-                        retry_after=retry_after,
-                    )
+                    await resp.aread()
+                    raise _build_upstream_http_error(resp, model.provider)
                 async for line in resp.aiter_lines():
                     if not line.startswith("data:"):
                         continue
@@ -463,14 +520,8 @@ async def stream_provider_events(
 
         async with client.stream("POST", _anthropic_endpoint(settings), json=payload, headers=headers, timeout=timeout_seconds) as resp:
             if resp.status_code >= 400:
-                retry_after = int(resp.headers["Retry-After"]) if resp.headers.get("Retry-After", "").isdigit() else None
-                raise UpstreamError(
-                    resp.status_code,
-                    f"upstream_{resp.status_code}",
-                    f"Anthropic upstream returned HTTP {resp.status_code}",
-                    retryable=resp.status_code in (429, 500, 502, 503, 504),
-                    retry_after=retry_after,
-                )
+                await resp.aread()
+                raise _build_upstream_http_error(resp, "Anthropic")
             async for line in resp.aiter_lines():
                 if not line.startswith("data:"):
                     continue

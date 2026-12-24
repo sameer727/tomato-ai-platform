@@ -292,8 +292,22 @@ def _terminal_error(last_error: TomatoError | None) -> TomatoError:
         return TomatoError(503, "providers_unavailable", "All eligible providers failed.", error_type="server_error")
     if last_error.status_code == 504 or last_error.code in ("upstream_timeout", "empty_stream", "gateway_timeout", "first_event_timeout"):
         return TomatoError(504, "gateway_timeout", "The gateway deadline elapsed before an answer was produced.", error_type="server_error")
+    if last_error.code == "upstream_daily_quota":
+        return TomatoError(
+            503,
+            "providers_unavailable",
+            "All eligible providers exhausted daily quota.",
+            error_type="server_error",
+            retry_after=last_error.retry_after,
+        )
     if last_error.status_code == 429:
-        return TomatoError(503, "providers_unavailable", "All eligible providers were rate limited.", error_type="server_error")
+        return TomatoError(
+            503,
+            "providers_unavailable",
+            "All eligible providers were rate limited.",
+            error_type="server_error",
+            retry_after=last_error.retry_after,
+        )
     return TomatoError(503, "providers_unavailable", "All eligible providers failed before producing an answer.", error_type="server_error")
 
 
@@ -993,7 +1007,13 @@ def create_gateway_app() -> FastAPI:
                             "completion_tokens": 0,
                             "cost_inr": 0.0,
                         })
-                        last_error = TomatoError(exc.status_code, exc.code, exc.message, error_type="server_error")
+                        last_error = TomatoError(
+                            exc.status_code,
+                            exc.code,
+                            exc.message,
+                            error_type="server_error",
+                            retry_after=exc.retry_after,
+                        )
                         if not exc.retryable or exc.status_code == 429 or retry_idx == 1:
                             fallback_used = True
                             fallback_reason = exc.code

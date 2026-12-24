@@ -115,6 +115,10 @@ services:
       CACHE_TTL_SECONDS: ${CACHE_TTL_SECONDS:-900}
       MODEL_CATALOG_PATH: ${MODEL_CATALOG_PATH:-/app/config/models.json}
       ALLOW_SINGLE_PROVIDER_LIVE: ${ALLOW_SINGLE_PROVIDER_LIVE:-false}
+      EVAL_RPM: ${EVAL_RPM:-0}
+      EVAL_CONCURRENCY: ${EVAL_CONCURRENCY:-1}
+      EVAL_MAX_RETRIES: ${EVAL_MAX_RETRIES:-4}
+      EVAL_RETRY_BASE_SECONDS: ${EVAL_RETRY_BASE_SECONDS:-2.0}
     depends_on:
       postgres:
         condition: service_healthy
@@ -154,6 +158,10 @@ services:
       EVAL_GATEWAY_KEY: ${EVAL_GATEWAY_KEY:-}
       MODEL_CATALOG_PATH: ${MODEL_CATALOG_PATH:-/app/config/models.json}
       ALLOW_SINGLE_PROVIDER_LIVE: ${ALLOW_SINGLE_PROVIDER_LIVE:-false}
+      EVAL_RPM: ${EVAL_RPM:-0}
+      EVAL_CONCURRENCY: ${EVAL_CONCURRENCY:-1}
+      EVAL_MAX_RETRIES: ${EVAL_MAX_RETRIES:-4}
+      EVAL_RETRY_BASE_SECONDS: ${EVAL_RETRY_BASE_SECONDS:-2.0}
     depends_on:
       postgres:
         condition: service_healthy

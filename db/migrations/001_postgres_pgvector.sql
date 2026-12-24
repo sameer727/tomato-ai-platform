@@ -181,8 +181,10 @@ CREATE TABLE IF NOT EXISTS eval_results (
     tokens INTEGER NOT NULL DEFAULT 0,
     cost_inr DOUBLE PRECISION NOT NULL DEFAULT 0.0,
     trace_id TEXT NULL,
+    error_kind TEXT NULL,
     UNIQUE (run_id, prompt_version, model_alias, case_key)
 );
+ALTER TABLE eval_results ADD COLUMN IF NOT EXISTS error_kind TEXT NULL;
 CREATE TABLE IF NOT EXISTS traces (
     request_id TEXT PRIMARY KEY,
     team_id TEXT NULL,

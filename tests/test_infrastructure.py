@@ -328,6 +328,7 @@ def test_gemini_only_single_provider_mode_readiness_indicators():
     assert lr["configured_provider_count"] == 1
     assert lr["available_model_count"] == 2
     assert lr["independent_provider_redundancy"] is False
+    assert s_single.provider_disclosure()["independent_provider_redundancy"] is False
     assert lr["assignment_provider_requirement_met"] is False
     warns = s_single.validate_startup()
     assert any("ALLOW_SINGLE_PROVIDER_LIVE=true" in w for w in warns)

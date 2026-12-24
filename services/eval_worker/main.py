@@ -64,7 +64,7 @@ async def _main() -> None:
             await asyncio.sleep(POLL_SECONDS)
             continue
         try:
-            await run_eval_job(run_id)
+            await run_eval_job(run_id, resume=True)
         except Exception as exc:  # keep the worker alive and record the failure
             with db.tx() as conn:
                 conn.execute(
